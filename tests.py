@@ -269,7 +269,9 @@ def test_spec_validator_strict_types() -> None:
             "edges": [{"from": "a", "to": "b", "kind": "generic", "width": "eviltext ); //"}],
         }
         _write_and_check(tmp, "bad_width_str.json", bad, 1, "spec-strict-width-string")
-        bad = {
+        # Two edges between the same pair are legal: a request bus and its
+        # response bus are two wires. The renderer suffixes the second SVG id.
+        ok = {
             "domains": {"d": {"color": "#42A5F5"}},
             "blocks": [
                 {"id": "a", "domain": "d", "row": 0, "col": 0},
@@ -280,7 +282,7 @@ def test_spec_validator_strict_types() -> None:
                 {"from": "a", "to": "b", "kind": "generic", "width": "irq"},
             ],
         }
-        _write_and_check(tmp, "duplicate_edge.json", bad, 1, "spec-strict-duplicate-edge")
+        _write_and_check(tmp, "duplicate_edge.json", ok, 0, "spec-strict-duplicate-edge")
         # 3-digit color is no longer accepted (schema documents #RRGGBB only)
         bad = {
             "domains": {"d": {"color": "#abc"}},
@@ -768,8 +770,11 @@ def test_renderer_escapes_attribute_quotes() -> None:
             "legend": False,
             "domains": {"d": {"color": "#42A5F5"}},
             "blocks": [
-                {"id": evil_id, "domain": "d", "row": 0, "col": 0},
-                {"id": "b", "domain": "d", "row": 0, "col": 1},
+                # Wide enough that the label-fit check is not what this
+                # test ends up exercising; the subject here is escaping.
+                {"id": evil_id, "domain": "d", "row": 0, "col": 0, "w": 420},
+                # col 2, because the wide block above spans into col 1.
+                {"id": "b", "domain": "d", "row": 0, "col": 2},
             ],
             "edges": [{"from": evil_id, "to": "b", "kind": "generic", "width": "bus"}],
         }
@@ -1168,8 +1173,21 @@ def test_renderer_routes_same_row_reverse_edges_in_gutter() -> None:
         if out.is_file():
             run([PY, VALIDATE, str(out)], label="same-row-reverse-validate")
             svg = out.read_text(encoding="utf-8")
-            if "L 656.0,161.0 L 316.0,161.0" not in svg:
-                FAILURES.append("[same-row-reverse-render] missing row-gutter lane segment")
+            # The router is free to pick any clear channel; what matters is
+            # that the wire goes *around* the block between its endpoints
+            # rather than through it. Asserting exact waypoints here just
+            # froze one router's arithmetic into the test suite.
+            d = _path_d_for(svg, "edge_src_to_dst")
+            if d is None:
+                FAILURES.append("[same-row-reverse-render] no edge path")
+            else:
+                mid_rect = (376.0, 36.0, 596.0, 126.0)
+                if any(_seg_hits_rect(seg, mid_rect)
+                       for seg in _segments_from_d(d)):
+                    FAILURES.append(
+                        "[same-row-reverse-render] wire passes through the "
+                        f"middle block: {d}"
+                    )
 
 
 def test_spec_validator_accepts_route_and_label() -> None:
@@ -1299,6 +1317,15 @@ def _path_d_for(svg: str, edge_id: str):
     import re
     m = re.search(rf'id="{re.escape(edge_id)}" d="([^"]+)"', svg)
     return m.group(1) if m else None
+
+
+def _seg_hits_rect(seg, rect) -> bool:
+    """Does an orthogonal segment cross a rectangle's interior?"""
+    (x1, y1), (x2, y2) = seg
+    rx1, ry1, rx2, ry2 = rect
+    lo_x, hi_x = sorted((x1, x2))
+    lo_y, hi_y = sorted((y1, y2))
+    return hi_x > rx1 and lo_x < rx2 and hi_y > ry1 and lo_y < ry2
 
 
 def _segments_from_d(d: str):
@@ -1720,6 +1747,9 @@ def test_install() -> None:
             "agents/openai.yaml",
             "assets/hdldiagzero-small.svg",
             "render.py",
+            "routing.py",
+            "gridmodel.py",
+            "geometry.py",
             "validate.py",
             "validate_spec.py",
             "references/schema.md",
@@ -1729,6 +1759,27 @@ def test_install() -> None:
         for f in runtime_paths:
             if not (dst / f).is_file():
                 FAILURES.append(f"[install] missing {f} in {dst}")
+
+        # Listing filenames is not enough: the scripts import each other, so a
+        # module left out of SKILL_PATHS installs a skill that lists correctly
+        # and then dies on first use. Drive the installed copy end to end.
+        spec = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "axi-mm", "width": 64}],
+        }
+        spec_path = Path(tmp) / "installed_smoke.json"
+        out = Path(tmp) / "installed_smoke.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, str(dst / "validate_spec.py"), str(spec_path)],
+            label="install-smoke-spec")
+        run([PY, str(dst / "render.py"), str(spec_path), str(out)],
+            label="install-smoke-render")
+        run([PY, str(dst / "validate.py"), str(out)],
+            label="install-smoke-validate")
         # README / tests / fixtures should NOT have been installed.
         for f in (
             "README.md",
@@ -1774,6 +1825,361 @@ def test_sample_snapshots() -> None:
                         "If the change is intentional, refresh the tracked samples "
                         "with `python tests.py --update-samples`."
                     )
+
+
+def test_router_goes_around_obstacles() -> None:
+    """A wire spanning an occupied cell must route around the block in it.
+
+    This is the property the whole skill rests on: the renderer owns geometry
+    so the spec never carries coordinates. The old single-bend router drove
+    straight through anything between its endpoints."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "src", "label": "Src", "domain": "d", "row": 0, "col": 0},
+                {"id": "mid", "label": "Mid", "domain": "d", "row": 0, "col": 1},
+                {"id": "dst", "label": "Dst", "domain": "d", "row": 0, "col": 2},
+            ],
+            "edges": [{"from": "src", "to": "dst", "kind": "axi-mm", "width": 64}],
+        }
+        spec_path = tmp / "obstacle.json"
+        out = tmp / "obstacle.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, RENDER, str(spec_path), str(out)], label="obstacle-render")
+        run([PY, VALIDATE, str(out)], label="obstacle-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            d = _path_d_for(svg, "edge_src_to_dst")
+            if d is None:
+                FAILURES.append("[obstacle] no edge path")
+                return
+            mid_rect = (376.0, 36.0, 596.0, 126.0)
+            if any(_seg_hits_rect(seg, mid_rect) for seg in _segments_from_d(d)):
+                FAILURES.append(f"[obstacle] wire crosses the middle block: {d}")
+
+
+def test_hub_fanout_renders_clean() -> None:
+    """A plain hub-and-spoke SoC must validate on the first render.
+
+    Eight blocks around one interconnect, laid out the way an engineer would
+    and with no routing hints at all. This used to produce ten violations."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "domains": {"sys": {"freq_mhz": 100, "color": "#42A5F5"}},
+            "blocks": [
+                {"id": "cpu", "label": "CPU", "domain": "sys", "row": 0, "col": 0},
+                {"id": "dma", "label": "DMA", "domain": "sys", "row": 1, "col": 0},
+                {"id": "eth", "label": "ETH", "domain": "sys", "row": 2, "col": 0},
+                {"id": "ic", "label": "Interconnect", "domain": "sys", "row": 1, "col": 1},
+                {"id": "uart", "label": "UART", "domain": "sys", "row": 0, "col": 2},
+                {"id": "spi", "label": "SPI", "domain": "sys", "row": 1, "col": 2},
+                {"id": "gpio", "label": "GPIO", "domain": "sys", "row": 2, "col": 2},
+                {"id": "ddr", "label": "DDR Ctrl", "domain": "sys", "row": 3, "col": 1},
+            ],
+            "edges": [
+                {"from": "cpu", "to": "ic", "kind": "axi-mm", "width": 64},
+                {"from": "dma", "to": "ic", "kind": "axi-mm", "width": 64},
+                {"from": "eth", "to": "ic", "kind": "axi-stream", "width": 32},
+                {"from": "ic", "to": "uart", "kind": "axi-lite", "width": 32},
+                {"from": "ic", "to": "spi", "kind": "axi-lite", "width": 32},
+                {"from": "ic", "to": "gpio", "kind": "axi-lite", "width": 32},
+                {"from": "ic", "to": "ddr", "kind": "axi-mm", "width": 128},
+            ],
+        }
+        spec_path = tmp / "hub.json"
+        out = tmp / "hub.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="hub-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="hub-render")
+        run([PY, VALIDATE, str(out)], label="hub-validate")
+
+
+def test_spec_validator_rejects_overlapping_blocks() -> None:
+    """Overlap from a `w`/`h` override or quarter-step placement is an error."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        a = {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0}
+        b = {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1}
+        edge = [{"from": "a", "to": "b", "kind": "generic", "width": "bus"}]
+        wide = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [dict(a, w=460), b],
+            "edges": edge,
+        }
+        _write_and_check(tmp, "overlap_w.json", wide, 1, "overlap-w")
+        quarter = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [a, dict(b, col=0.25)],
+            "edges": edge,
+        }
+        _write_and_check(tmp, "overlap_quarter.json", quarter, 1, "overlap-quarter")
+
+
+def test_spec_validator_rejects_oversized_label() -> None:
+    """A block label that cannot fit inside its block is an error."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        bad = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "domain": "d", "row": 0, "col": 0,
+                 "label": "An extremely long block label that cannot possibly fit"},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": "bus"}],
+        }
+        _write_and_check(tmp, "long_label.json", bad, 1, "long-label")
+
+
+def test_edge_label_ergonomics() -> None:
+    """String labels, bus-notation widths, and no doubled kind prefix."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1},
+                {"id": "c", "label": "C", "domain": "d", "row": 1, "col": 0},
+                {"id": "e", "label": "E", "domain": "d", "row": 1, "col": 1},
+            ],
+            "edges": [
+                {"from": "a", "to": "b", "kind": "axi-mm", "label": "IRQ"},
+                {"from": "a", "to": "c", "kind": "axi-mm", "width": "AXI-MM 64b"},
+                {"from": "c", "to": "e", "kind": "generic", "width": "[31:0]"},
+            ],
+        }
+        spec_path = tmp / "labels.json"
+        out = tmp / "labels.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="labels-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="labels-render")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            if ">IRQ<" not in svg:
+                FAILURES.append("[labels] string label 'IRQ' was not drawn")
+            if "AXI-MM AXI-MM" in svg:
+                FAILURES.append("[labels] kind prefix was doubled")
+            if "[31:0]" not in svg:
+                FAILURES.append("[labels] bus-notation width was not drawn")
+
+
+def test_bidirectional_and_repeated_edges() -> None:
+    """`dir: both` draws two heads; a repeated pair gets a suffixed id."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "cpu", "label": "CPU", "domain": "d", "row": 0, "col": 0},
+                {"id": "mem", "label": "MEM", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [
+                {"from": "cpu", "to": "mem", "kind": "axi-mm", "width": 64,
+                 "dir": "both"},
+                {"from": "cpu", "to": "mem", "kind": "axi-lite", "label": "cfg"},
+            ],
+        }
+        spec_path = tmp / "bidir.json"
+        out = tmp / "bidir.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="bidir-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="bidir-render")
+        run([PY, VALIDATE, str(out)], label="bidir-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            if 'marker-start="url(#ah-solid-start)"' not in svg:
+                FAILURES.append("[bidir] dir:both did not draw a start arrowhead")
+            if 'id="edge_cpu_to_mem-2"' not in svg:
+                FAILURES.append("[bidir] repeated pair did not get a suffixed id")
+            ids = re.findall(r'\sid="([^"]+)"', svg)
+            if len(ids) != len(set(ids)):
+                FAILURES.append("[bidir] duplicate SVG ids emitted")
+
+
+def test_validator_reports_isolated_warning() -> None:
+    """Warnings are reported but never change the exit code."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1},
+                {"id": "lonely", "label": "Lonely", "domain": "d", "row": 1, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": "bus"}],
+        }
+        spec_path = tmp / "warn.json"
+        out = tmp / "warn.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, RENDER, str(spec_path), str(out)], label="warn-render")
+        proc = run([PY, VALIDATE, str(out)], label="warn-validate")
+        if proc is not None and "ISOLATED" not in (proc.stdout or ""):
+            FAILURES.append("[warn] unconnected block did not raise ISOLATED")
+
+
+def test_renderer_sanitizes_svg_ids() -> None:
+    """Spec ids with spaces or slashes must not break url(#...) references."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"fast": {"color": "#42A5F5"}, "slow": {"color": "#66BB6A"}},
+            "blocks": [
+                {"id": "DMA / SG", "label": "DMA", "domain": "fast",
+                 "domain_b": "slow", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "fast", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "DMA / SG", "to": "b", "kind": "axi-mm", "width": 32}],
+        }
+        spec_path = tmp / "ids.json"
+        out = tmp / "ids.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, RENDER, str(spec_path), str(out)], label="ids-render")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            refs = set(re.findall(r"url\(#([^)]+)\)", svg))
+            declared = set(re.findall(r'\sid="([^"]+)"', svg))
+            missing = {r for r in refs if r not in declared}
+            if missing:
+                FAILURES.append(f"[ids] dangling url() references: {sorted(missing)}")
+
+
+def test_render_rejects_broken_spec_without_traceback() -> None:
+    """A malformed spec is a numbered message, not a KeyError traceback."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec_path = tmp / "broken.json"
+        out = tmp / "broken.svg"
+        spec_path.write_text(json.dumps({
+            "domains": {}, "edges": [],
+            "blocks": [{"id": "a", "label": "A", "row": 0}],
+        }), encoding="utf-8")
+        proc = run([PY, RENDER, str(spec_path), str(out)],
+                   label="broken-render", expect_rc=1)
+        if proc is not None:
+            if "Traceback" in (proc.stderr or ""):
+                FAILURES.append("[broken-render] spec error surfaced as a traceback")
+            if out.exists():
+                FAILURES.append("[broken-render] wrote an SVG for a rejected spec")
+
+
+def test_edge_port_side_hints() -> None:
+    """`from_side` / `to_side` steer which face a wire uses, without coordinates."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 2},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "axi-mm", "width": 64,
+                       "from_side": "bottom", "to_side": "bottom"}],
+        }
+        spec_path = tmp / "sides.json"
+        out = tmp / "sides.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="sides-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="sides-render")
+        run([PY, VALIDATE, str(out)], label="sides-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            d = _path_d_for(svg, "edge_a_to_b")
+            if d is None:
+                FAILURES.append("[sides] no edge path")
+                return
+            pts = [seg[0] for seg in _segments_from_d(d)]
+            pts.append(_segments_from_d(d)[-1][1])
+            # Both blocks are row 0 (y 36..126); leaving and entering via the
+            # bottom face means both endpoints sit on y == 126.
+            if abs(pts[0][1] - 126.0) > 0.5 or abs(pts[-1][1] - 126.0) > 0.5:
+                FAILURES.append(f"[sides] hints ignored, path is {d}")
+
+        # A hint on one end only must leave the other end to geometry. Forcing
+        # the opposite face there drove the wire into the far side of its
+        # target and entered it tangentially (PERPENDICULAR).
+        one = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "mid", "label": "Mid", "domain": "d", "row": 1, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 2, "col": 0},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "axi-mm", "width": 64,
+                       "from_side": "right"}],
+        }
+        one_path = tmp / "one_side.json"
+        one_out = tmp / "one_side.svg"
+        one_path.write_text(json.dumps(one), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(one_path)], label="one-side-spec")
+        run([PY, RENDER, str(one_path), str(one_out)], label="one-side-render")
+        run([PY, VALIDATE, str(one_out)], label="one-side-validate")
+
+
+def test_spec_validator_rejects_bad_port_side() -> None:
+    """A `from_side` that is not a real face is a spec error."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        bad = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": "bus",
+                       "from_side": "north"}],
+        }
+        _write_and_check(tmp, "bad_side.json", bad, 1, "bad-port-side")
+
+
+def test_port_side_hint_does_not_route_through_own_block() -> None:
+    """A hint may not send the wire back through the block it just left.
+
+    The endpoint blocks are exempt from the router's clearance halo so the
+    port stub can start on the face. Exempting them from the block itself as
+    well let `from_side: "right"` on a right-to-left edge draw a straight line
+    back across the source block.
+    """
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 1},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 0},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "axi-mm", "width": 64,
+                       "from_side": "right"}],
+        }
+        spec_path = tmp / "thru.json"
+        out = tmp / "thru.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="hint-thru-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="hint-thru-render")
+        run([PY, VALIDATE, str(out)], label="hint-thru-validate")
+        if out.is_file():
+            d = _path_d_for(out.read_text(encoding="utf-8"), "edge_a_to_b")
+            if d is None:
+                FAILURES.append("[hint-thru] no edge path")
+                return
+            # Block 'a' occupies col 1 of the default grid.
+            own_rect = (376.0, 36.0, 596.0, 126.0)
+            if any(_seg_hits_rect(seg, own_rect) for seg in _segments_from_d(d)):
+                FAILURES.append(
+                    f"[hint-thru] wire crosses its own source block: {d}"
+                )
 
 
 def update_samples() -> int:
@@ -1841,6 +2247,18 @@ def main() -> int:
     test_validator_flags_overlapping_text()
     test_validator_allows_detour_around_block()
     test_validator_allows_detour_around_text()
+    test_router_goes_around_obstacles()
+    test_hub_fanout_renders_clean()
+    test_spec_validator_rejects_overlapping_blocks()
+    test_spec_validator_rejects_oversized_label()
+    test_edge_label_ergonomics()
+    test_bidirectional_and_repeated_edges()
+    test_validator_reports_isolated_warning()
+    test_renderer_sanitizes_svg_ids()
+    test_render_rejects_broken_spec_without_traceback()
+    test_edge_port_side_hints()
+    test_spec_validator_rejects_bad_port_side()
+    test_port_side_hint_does_not_route_through_own_block()
     test_install()
 
     if FAILURES:

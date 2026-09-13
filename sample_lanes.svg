@@ -12,67 +12,67 @@
   </defs>
   <rect width="2084" height="552" fill="#f8fafc" id="_canvas_bg"/>
   <text x="906.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#1f2937" letter-spacing="0.2">Acquisition pipeline with clock-domain lanes</text>
-  <rect id="lane_usb" x="10" y="36" width="2064" height="134" fill="#42A5F5" fill-opacity="0.13" stroke="#0D47A1" stroke-width="1" stroke-dasharray="6,4" rx="4"/>
+  <rect id="lane_usb" x="10" y="36" width="2064" height="134" fill="#42A5F5" fill-opacity="0.13" stroke="#0D47A1" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
   <text x="24" y="54" font-size="13" font-weight="700" fill="#0D47A1">usb domain  100 MHz</text>
-  <rect id="lane_acq" x="10" y="216" width="2064" height="134" fill="#66BB6A" fill-opacity="0.13" stroke="#1B5E20" stroke-width="1" stroke-dasharray="6,4" rx="4"/>
+  <rect id="lane_acq" x="10" y="216" width="2064" height="134" fill="#66BB6A" fill-opacity="0.13" stroke="#1B5E20" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
   <text x="24" y="234" font-size="13" font-weight="700" fill="#1B5E20">acq domain  84 MHz</text>
-  <rect id="lane_ui" x="10" y="396" width="2064" height="134" fill="#EF5350" fill-opacity="0.13" stroke="#B71C1C" stroke-width="1" stroke-dasharray="6,4" rx="4"/>
+  <rect id="lane_ui" x="10" y="396" width="2064" height="134" fill="#EF5350" fill-opacity="0.13" stroke="#B71C1C" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
   <text x="24" y="414" font-size="13" font-weight="700" fill="#B71C1C">ui domain  100 MHz</text>
-  <rect id="usb_phy" x="36" y="66" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8"/>
-  <text x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">USB 3.0 PHY</text>
-  <text x="146" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">host link</text>
-  <rect id="ok_host" x="416" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8"/>
-  <text x="526" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">okHost</text>
-  <text x="526" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">FrontPanel bus</text>
-  <rect id="ok_endpts" x="796" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8"/>
-  <text x="906" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">okEndpoints</text>
-  <text x="906" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">WireIn / PipeOut</text>
-  <rect id="fsm" x="416" y="246" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8"/>
-  <text x="526" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">main_state</text>
-  <text x="526" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">SPI cmd FSM</text>
-  <rect id="adc_in" x="796" y="246" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8"/>
-  <text x="906" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">ADC_input</text>
-  <text x="906" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">RHS frame builder</text>
-  <rect id="spi_dac" x="1176" y="246" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8"/>
-  <text x="1286" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">DAC out</text>
-  <text x="1286" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">AD5662 SPI</text>
-  <rect id="fifo_cdc" x="796" y="426" width="220" height="90" fill="url(#grad-fifo_cdc)" stroke="#1f2937" stroke-width="1.4" rx="8"/>
-  <text x="906" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">SDRAM_FIFO</text>
-  <text x="906" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">3-stage CDC</text>
-  <rect id="ddr_fsm" x="1176" y="426" width="220" height="90" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8"/>
-  <text x="1286" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">ddr3_state</text>
-  <text x="1286" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">rd/wr arbiter</text>
-  <rect id="mig" x="1556" y="426" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8"/>
-  <text x="1666" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">MIG 7-Series</text>
-  <text x="1666" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">DDR3 controller</text>
+  <rect id="usb_phy" x="36" y="66" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="usb_phy" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">USB 3.0 PHY</text>
+  <text data-role="block-label" data-owner="usb_phy" x="146" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">host link</text>
+  <rect id="ok_host" x="416" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="ok_host" x="526" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">okHost</text>
+  <text data-role="block-label" data-owner="ok_host" x="526" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">FrontPanel bus</text>
+  <rect id="ok_endpts" x="796" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="ok_endpts" x="906" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">okEndpoints</text>
+  <text data-role="block-label" data-owner="ok_endpts" x="906" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">WireIn / PipeOut</text>
+  <rect id="fsm" x="416" y="246" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="fsm" x="526" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">main_state</text>
+  <text data-role="block-label" data-owner="fsm" x="526" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">SPI cmd FSM</text>
+  <rect id="adc_in" x="796" y="246" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="adc_in" x="906" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">ADC_input</text>
+  <text data-role="block-label" data-owner="adc_in" x="906" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">RHS frame builder</text>
+  <rect id="spi_dac" x="1176" y="246" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="spi_dac" x="1286" y="289" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">DAC out</text>
+  <text data-role="block-label" data-owner="spi_dac" x="1286" y="305" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">AD5662 SPI</text>
+  <rect id="fifo_cdc" x="796" y="426" width="220" height="90" fill="url(#grad-fifo_cdc)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="fifo_cdc" x="906" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">SDRAM_FIFO</text>
+  <text data-role="block-label" data-owner="fifo_cdc" x="906" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">3-stage CDC</text>
+  <rect id="ddr_fsm" x="1176" y="426" width="220" height="90" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="ddr_fsm" x="1286" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">ddr3_state</text>
+  <text data-role="block-label" data-owner="ddr_fsm" x="1286" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">rd/wr arbiter</text>
+  <rect id="mig" x="1556" y="426" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block"/>
+  <text data-role="block-label" data-owner="mig" x="1666" y="469" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">MIG 7-Series</text>
+  <text data-role="block-label" data-owner="mig" x="1666" y="485" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">DDR3 controller</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
     <rect width="2084" height="552" fill="#ffffff"/>
-    <rect x="274.4" y="86.0" width="43.2" height="19.0" fill="#000000"/>
-    <rect x="710.6" y="133.0" width="60.7" height="19.0" fill="#000000"/>
+    <rect x="314.4" y="86.0" width="43.2" height="19.0" fill="#000000"/>
+    <rect x="691.6" y="71.0" width="60.7" height="19.0" fill="#000000"/>
     <rect x="682.0" y="191.5" width="60.7" height="19.0" fill="#000000"/>
-    <rect x="714.8" y="292.0" width="72.4" height="19.0" fill="#000000"/>
-    <rect x="1041.9" y="266.0" width="28.2" height="19.0" fill="#000000"/>
-    <rect x="912.0" y="349.0" width="72.4" height="19.0" fill="#000000"/>
-    <rect x="1020.0" y="446.0" width="87.4" height="19.0" fill="#000000"/>
-    <rect x="1400.0" y="446.0" width="95.7" height="19.0" fill="#000000"/>
+    <rect x="673.8" y="281.0" width="72.4" height="19.0" fill="#000000"/>
+    <rect x="1081.9" y="266.0" width="28.2" height="19.0" fill="#000000"/>
+    <rect x="912.0" y="371.5" width="72.4" height="19.0" fill="#000000"/>
+    <rect x="1052.3" y="446.0" width="87.4" height="19.0" fill="#000000"/>
+    <rect x="1428.2" y="446.0" width="95.7" height="19.0" fill="#000000"/>
   </mask>
-  <path id="edge_usb_phy_to_ok_host" d="M 256.0,111.0 L 336.0,111.0 L 416.0,111.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_ok_host_to_ok_endpts" d="M 636.0,111.0 L 756.0,111.0 L 756.0,126.0 L 796.0,126.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_ok_endpts_to_fsm" d="M 796.0,96.0 L 676.0,96.0 L 676.0,306.0 L 636.0,306.0" stroke="#6A1B9A" stroke-width="1.8" fill="none" marker-end="url(#ah-cdc)" stroke-dasharray="6,3" mask="url(#edge-label-clearance)"/>
-  <path id="edge_fsm_to_adc_in" d="M 636.0,276.0 L 756.0,276.0 L 756.0,291.0 L 796.0,291.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_adc_in_to_spi_dac" d="M 1016.0,291.0 L 1096.0,291.0 L 1176.0,291.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_adc_in_to_fifo_cdc" d="M 906.0,336.0 L 906.0,381.0 L 906.0,426.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_fifo_cdc_to_ddr_fsm" d="M 1016.0,471.0 L 1096.0,471.0 L 1176.0,471.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)"/>
-  <path id="edge_ddr_fsm_to_mig" d="M 1396.0,471.0 L 1476.0,471.0 L 1556.0,471.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)"/>
-  <text x="296.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">USB3</text>
-  <text x="741.0" y="147.8" text-anchor="middle" font-size="15" fill="#1f2937">host bus</text>
-  <text x="712.3" y="206.2" text-anchor="middle" font-size="15" fill="#1f2937">CDC cfg</text>
-  <text x="751.0" y="306.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-S 16b</text>
-  <text x="1056.0" y="280.8" text-anchor="middle" font-size="15" fill="#1f2937">SPI</text>
-  <text x="948.2" y="363.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-S 16b</text>
-  <text x="1063.7" y="460.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 32b</text>
-  <text x="1447.8" y="460.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 256b</text>
-  <rect id="legend_card" x="1828" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6"/>
+  <path id="edge_usb_phy_to_ok_host" d="M 256.0,111.0 L 416.0,111.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="usb_phy" data-to="ok_host"/>
+  <path id="edge_ok_host_to_ok_endpts" d="M 636.0,111.0 L 648.0,111.0 L 648.0,96.0 L 796.0,96.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ok_host" data-to="ok_endpts"/>
+  <path id="edge_ok_endpts_to_fsm" d="M 796.0,126.0 L 676.0,126.0 L 676.0,276.0 L 636.0,276.0" stroke="#6A1B9A" stroke-width="1.8" fill="none" marker-end="url(#ah-cdc)" stroke-dasharray="6,3" mask="url(#edge-label-clearance)" data-role="edge" data-from="ok_endpts" data-to="fsm"/>
+  <path id="edge_fsm_to_adc_in" d="M 636.0,306.0 L 784.0,306.0 L 784.0,291.0 L 796.0,291.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="adc_in"/>
+  <path id="edge_adc_in_to_spi_dac" d="M 1016.0,291.0 L 1176.0,291.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="adc_in" data-to="spi_dac"/>
+  <path id="edge_adc_in_to_fifo_cdc" d="M 906.0,336.0 L 906.0,426.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="adc_in" data-to="fifo_cdc"/>
+  <path id="edge_fifo_cdc_to_ddr_fsm" d="M 1016.0,471.0 L 1176.0,471.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="fifo_cdc" data-to="ddr_fsm"/>
+  <path id="edge_ddr_fsm_to_mig" d="M 1396.0,471.0 L 1556.0,471.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ddr_fsm" data-to="mig"/>
+  <text data-role="edge-label" data-owner="edge_usb_phy_to_ok_host" x="336.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">USB3</text>
+  <text data-role="edge-label" data-owner="edge_ok_host_to_ok_endpts" x="722.0" y="85.8" text-anchor="middle" font-size="15" fill="#1f2937">host bus</text>
+  <text data-role="edge-label" data-owner="edge_ok_endpts_to_fsm" x="712.3" y="206.2" text-anchor="middle" font-size="15" fill="#1f2937">CDC cfg</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_adc_in" x="710.0" y="295.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-S 16b</text>
+  <text data-role="edge-label" data-owner="edge_adc_in_to_spi_dac" x="1096.0" y="280.8" text-anchor="middle" font-size="15" fill="#1f2937">SPI</text>
+  <text data-role="edge-label" data-owner="edge_adc_in_to_fifo_cdc" x="948.2" y="386.2" text-anchor="middle" font-size="15" fill="#1f2937">AXI-S 16b</text>
+  <text data-role="edge-label" data-owner="edge_fifo_cdc_to_ddr_fsm" x="1096.0" y="460.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 32b</text>
+  <text data-role="edge-label" data-owner="edge_ddr_fsm_to_mig" x="1476.0" y="460.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 256b</text>
+  <rect id="legend_card" x="1828" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend"/>
   <text x="1948" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4">Clock domains</text>
   <rect x="1842" y="86" width="22" height="14" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.2" rx="2"/>
   <text x="1874" y="98" font-size="13" fill="#1f2937">usb  100 MHz</text>

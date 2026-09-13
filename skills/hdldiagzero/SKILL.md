@@ -13,8 +13,8 @@ Pipeline: HDL -> `spec.json` -> `render.py` -> `diagram.svg` -> `validate.py`.
 
 Use the directory containing this `SKILL.md`. If unavailable, search `~/.codex/skills/hdldiagzero/`, `~/.claude/skills/hdldiagzero/`, then any user-named skill root. Ask once if still not found.
 
-- `render.py spec.json out.svg`: render JSON to SVG; add `--theme dark` only when requested.
-- `validate_spec.py spec.json`: run before rendering.
+- `render.py spec.json out.svg`: render JSON to SVG; add `--theme dark` only when requested. It validates the spec first and renders nothing if the spec is broken.
+- `validate_spec.py spec.json`: optional pre-check; `render.py` runs the same checks.
 - `validate.py out.svg`: run after rendering.
 
 Read references only when needed:
@@ -36,13 +36,30 @@ Read references only when needed:
 
 2. Extract hierarchy to requested depth. For depth > 1, declare expanded parents in top-level `groups` and assign child blocks with `group`.
 
-3. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge.
+3. Turn the top module's own ports into `external: true` blocks, one per
+   physical interface (DDR pads, camera lanes, board I/O), placed at the
+   canvas edge they leave from with a matching `side`. Clock/reset/JTAG ports
+   are excluded by the hide policy. See `references/extraction.md`.
 
-4. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string.
+4. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge.
 
-5. Write JSON. Use integer rows/cols by default; quarter steps are okay for tighter placement. Prefer `grid.cell_w/cell_h` for diagram-wide sizing and block `w/h` only for local exceptions. For larger SoCs, consider compact legends, functional `bands`, edge `external` I/O blocks, and explicit `lines`.
+5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string.
 
-6. Validate and iterate:
+6. Write JSON. Place blocks; the renderer routes the wires. Never write `route.points` - the router searches the free channels between blocks and goes around obstacles on its own, so hand-picked coordinates only make the drawing worse and go stale on the next edit.
+
+   Placement guidance:
+   - Integer rows/cols by default; quarter steps are okay for tighter placement.
+   - Put connected blocks near each other. Distance costs wire, not correctness.
+   - A hub (interconnect, crossbar) reads best with its neighbours spread
+     over several sides rather than stacked on one. A real crossbar has more
+     than four neighbours; that is fine - masters on one side, slaves on the
+     opposite side, and the rest above and below. What to avoid is six wires
+     entering one face.
+   - Prefer `grid.cell_w/cell_h` for diagram-wide sizing and block `w/h` only for local exceptions. Oversized blocks spill into neighbouring cells; `validate_spec.py` rejects the overlap, so leave a cell free.
+   - Long block text goes in `lines`, not a wider block. `validate_spec.py` rejects a label that will not fit.
+   - For larger SoCs, consider compact legends, functional `bands`, edge `external` I/O blocks, and explicit `lines`.
+
+7. Validate and iterate:
 
 ```bash
 python <skill>/validate_spec.py docs/architecture.json
@@ -50,6 +67,6 @@ python <skill>/render.py docs/architecture.json docs/architecture.svg
 python <skill>/validate.py docs/architecture.svg
 ```
 
-Fix JSON issues and rerun. Cap geometry-fix loops at 3; use `references/validation.md` for route and overlap recipes.
+Fix JSON issues and rerun. To nudge a single wire that routes legally but reads badly, set `from_side` / `to_side` on that edge rather than moving a block (which re-routes every wire on it). Violations fail the run; warnings (`ARROW_CROSSING`, `ISOLATED`) do not - read them, act if the fix is a better layout, and move on if the topology genuinely needs a crossing. Cap geometry fixes at 3 attempts (the first render plus up to three retries); every fix is a change to block placement or to the grid, never to coordinates. Use `references/validation.md` for recipes.
 
-7. Final response: one or two sentences with top module, block count, clock-domain count, validator status, and links to both files.
+8. Final response: one or two sentences with top module, block count, clock-domain count, validator status, and links to both files.

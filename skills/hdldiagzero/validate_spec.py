@@ -20,12 +20,20 @@ import re
 import sys
 from pathlib import Path
 
+from geometry import rects_overlap, text_width
+from gridmodel import block_label_layout, block_rect, grid_of
+
 VALID_KINDS = {"axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "generic"}
-WIDTH_RE = re.compile(r"^(\d+b?|[A-Za-z0-9_/+\- ][A-Za-z0-9_/+\- ]{0,23})$")
+# Bus widths as engineers actually write them. The old pattern rejected ':',
+# '[', ']' and '.', so the very form validate.py recommends in its own
+# BITWIDTH message - '[31:0]' - was refused by the spec validator, and so were
+# '1.5 Gbps' and 'x4'.
+WIDTH_RE = re.compile(r"^(\d+b?|[A-Za-z0-9_/+\-.:\[\]x× ]{1,32})$")
 VALID_THEMES = {"light", "dark"}
 VALID_ROUTE_MODES = {"auto", "direct", "orthogonal"}
 VALID_LEGENDS = {"right", "compact", "none"}
 VALID_SIDES = {"left", "right", "top", "bottom"}
+VALID_DIRS = {"forward", "both"}
 GRID_FIELDS = {"cell_w", "cell_h", "gutter_x", "gutter_y", "margin"}
 DOMAIN_FIELDS = {"freq_mhz", "color", "border"}
 GROUP_FIELDS = {"label"}
@@ -35,7 +43,8 @@ BLOCK_FIELDS = {
     "id", "label", "sublabel", "domain", "domain_b", "external", "row", "col",
     "group", "w", "h", "side", "cdc_side", "lines",
 }
-EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label"}
+EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label", "dir",
+               "from_side", "to_side"}
 ROUTE_FIELDS = {"mode", "points"}
 LABEL_FIELDS = {"dx", "dy", "segment", "t"}
 TOP_FIELDS = {
@@ -446,16 +455,27 @@ def validate(spec):
             errors.append(
                 f"{prefix}: self-edge ('{e['from']}' to itself) not supported"
             )
+        # Two edges between the same pair are legal - a request bus and its
+        # response bus are two wires, and telling the author to invent an
+        # intermediate block to dodge an SVG id collision was the tool's
+        # problem leaking into the design. The renderer suffixes the ids.
         pair = (e.get("from"), e.get("to"))
         if pair[0] in block_ids and pair[1] in block_ids:
-            if pair in edge_pairs:
+            edge_pairs.setdefault(pair, i)
+
+        direction = e.get("dir")
+        if direction is not None and direction not in VALID_DIRS:
+            errors.append(
+                f"{prefix}: dir '{direction}' is not one of {sorted(VALID_DIRS)}"
+            )
+
+        for f in ("from_side", "to_side"):
+            side_hint = e.get(f)
+            if side_hint is not None and side_hint not in VALID_SIDES:
                 errors.append(
-                    f"{prefix}: duplicate edge from '{pair[0]}' to '{pair[1]}' "
-                    f"would create a duplicate SVG id; first seen at "
-                    f"edges[{edge_pairs[pair]}]"
+                    f"{prefix}: {f} '{side_hint}' is not one of "
+                    f"{sorted(VALID_SIDES)}"
                 )
-            else:
-                edge_pairs[pair] = i
         kind = e.get("kind", "generic")
         if not isinstance(kind, str) or kind not in VALID_KINDS:
             errors.append(
@@ -528,8 +548,21 @@ def validate(spec):
 
         label = e.get("label")
         if label is not None:
-            if not isinstance(label, dict):
-                errors.append(f"{prefix}: 'label' must be an object")
+            if isinstance(label, str):
+                # Text, not placement. Accepting this is the point: a string
+                # label is what an author writes first, and it is now what the
+                # renderer draws.
+                if len(label) > 48:
+                    errors.append(
+                        f"{prefix}: 'label' text is {len(label)} chars; keep it "
+                        f"under 48 so it fits in a gutter"
+                    )
+            elif not isinstance(label, dict):
+                errors.append(
+                    f"{prefix}: 'label' must be a string (the text to draw) or "
+                    f"an object (placement overrides), "
+                    f"got {type(label).__name__}"
+                )
             else:
                 _check_unknown_keys(label, LABEL_FIELDS, f"{prefix}.label", errors)
                 for f in ("dx", "dy"):
@@ -551,6 +584,67 @@ def validate(spec):
                             f"(got {tv!r})"
                         )
 
+    errors += _check_block_geometry(spec)
+
+    return errors
+
+
+# Two blocks may not share a cell - but that check only ever compared (row,
+# col). Quarter-step placement puts blocks 85px apart on a 220px cell, and
+# `w` / `h` overrides are unbounded, so the two commonest ways to break a
+# layout both slipped through to a renderer that has no overlap test either
+# and a validator that only sees the SVG, where an overlapped block is just
+# two rectangles. These predict the rendered geometry from the spec instead.
+BLOCK_OVERLAP_TOL = 1.0    # px of slop before touching counts as overlapping
+LABEL_FIT_PAD = 12.0       # px of horizontal padding a label needs inside a block
+
+
+def _check_block_geometry(spec):
+    """Reject specs whose blocks would overlap or whose labels would not fit."""
+    errors = []
+    blocks = spec.get("blocks")
+    if not isinstance(blocks, list):
+        return errors
+    usable = [
+        b for b in blocks
+        if isinstance(b, dict) and isinstance(b.get("id"), str)
+        and _is_grid_coord(b.get("row")) and _is_grid_coord(b.get("col"))
+    ]
+    if not usable:
+        return errors
+    try:
+        g = grid_of(spec)
+        rects = {}
+        for b in usable:
+            x, y, w, h = block_rect(g, b)
+            rects[b["id"]] = (x, y, x + w, y + h)
+    except (TypeError, ValueError, KeyError):
+        return errors
+
+    for i, a in enumerate(usable):
+        for b in usable[i + 1:]:
+            ra, rb = rects[a["id"]], rects[b["id"]]
+            if rects_overlap(ra, rb, tol=BLOCK_OVERLAP_TOL):
+                errors.append(
+                    f"blocks '{a['id']}' and '{b['id']}' overlap on the canvas "
+                    f"({ra[0]:.0f}..{ra[2]:.0f} x {ra[1]:.0f}..{ra[3]:.0f} vs "
+                    f"{rb[0]:.0f}..{rb[2]:.0f} x {rb[1]:.0f}..{rb[3]:.0f}). "
+                    f"Move one to a free cell, or shrink the 'w'/'h' override "
+                    f"that made it spill into its neighbour."
+                )
+
+    for b in usable:
+        x1, _, x2, _ = rects[b["id"]]
+        avail = (x2 - x1) - LABEL_FIT_PAD
+        for text, font, bold in block_label_layout(b):
+            w = text_width(text, font, bold=bold)
+            if w > avail:
+                errors.append(
+                    f"block '{b['id']}': label {text!r} needs {w:.0f}px but the "
+                    f"block is only {x2 - x1:.0f}px wide. Split it with 'lines', "
+                    f"shorten it, or widen the block (grid.cell_w, or this "
+                    f"block's 'w')."
+                )
     return errors
 
 
@@ -678,27 +772,28 @@ def main():
     if len(sys.argv) != 2:
         print("Usage: validate_spec.py <spec.json>", file=sys.stderr)
         return 2
-    spec_path = Path(sys.argv[1])
+    raw_path = sys.argv[1]
+    spec_path = Path(raw_path)
     if not spec_path.is_file():
-        print(f"ERROR: not a file: {spec_path}", file=sys.stderr)
+        print(f"ERROR: not a file: {raw_path}", file=sys.stderr)
         return 2
     try:
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
-        print(f"ERROR: invalid JSON in {spec_path}: {e}", file=sys.stderr)
+        print(f"ERROR: invalid JSON in {raw_path}: {e}", file=sys.stderr)
         return 1
     errors = validate(spec)
     if errors:
-        print(f"FAIL: {len(errors)} issue(s) in {spec_path}")
+        print(f"FAIL: {len(errors)} issue(s) in {raw_path}")
         for n, err in enumerate(errors, 1):
             print(f"  {n}. {err}")
         return 1
     warnings = lint(spec)
     if warnings:
-        print(f"WARN: {len(warnings)} authoring hint(s) in {spec_path}")
+        print(f"WARN: {len(warnings)} authoring hint(s) in {raw_path}")
         for n, warning in enumerate(warnings, 1):
             print(f"  {n}. {warning}")
-    print(f"PASS: {spec_path}")
+    print(f"PASS: {raw_path}")
     return 0
 
 

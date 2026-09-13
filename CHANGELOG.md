@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+### Routing
+
+- Replaced the single-bend Manhattan router with an obstacle-aware search
+  (`routing.py`). Routes now go *around* blocks instead of through them, keep
+  parallel wires apart, and price crossings. Every hand-written `route.points`
+  waypoint has been deleted from the tracked sample specs - all six render
+  clean without them.
+- Ports on a block side are ordered by where the connected block actually sits,
+  so wires no longer cross on the way out of a fan-out. Edges with explicit
+  `route.points` no longer consume a port they do not use.
+- A wire can no longer cross its own endpoint block. The endpoint blocks were
+  exempt from the obstacle test outright, when the exemption is only needed so
+  the port stub may start on the block face; `from_side: "right"` on a
+  right-to-left edge drew a straight line back across the source block. They
+  are now exempt from the clearance halo only.
+- Edge side selection compares real block centres instead of `col` alone, so
+  `w`/`h` overrides and quarter-step placement pick sensible sides.
+- Edge labels are placed one at a time against blocks, other wires and the
+  labels already placed, and are clamped to the segment they label rather than
+  to the straight line between the two ports.
+
+### Schema
+
+- `label` on an edge may now be a **string** (the text to draw). It was
+  placement-only, so the natural `"label": "IRQ"` was rejected.
+- Added `dir: "both"` for a bus drawn with an arrowhead at each end.
+- Added `from_side` / `to_side` on an edge: name the face a wire leaves or
+  enters and let the router find the path. This is the supported way to nudge
+  one wire that routes legally but reads badly, in place of `route.points`.
+  A hint on one end pins only that end; the other still follows geometry.
+- Two edges may now share the same `(from, to)` pair - a request bus and its
+  response bus are two wires. The renderer suffixes the second SVG id.
+- `width` accepts bus notation: `"[31:0]"`, `"1.5 Gbps"`, `"x4"`. The old
+  pattern rejected the very form `validate.py` recommends in its BITWIDTH
+  message.
+- The kind prefix is no longer prepended twice when the author already wrote
+  it ("AXI-MM AXI-MM 64b").
+
+### Validation
+
+- `validate_spec.py` now rejects blocks that would **overlap** on the canvas
+  and block **labels that would not fit**. Neither was checked anywhere:
+  quarter-step placement and `w`/`h` overrides both produced silent overlaps.
+- Added warnings, which never fail the run: `ARROW_CROSSING` (two wires cross)
+  and `ISOLATED` (a block no wire attaches to).
+- The renderer marks its own output (`data-role`, `data-owner`, `data-from`,
+  `data-to`) and the validator reads it, instead of guessing a text label's
+  owner by proximity or dropping any block whose id starts with `lane_`.
+
+### Documentation
+
+- `references/extraction.md` gained a step for turning the top module's own
+  ports into `external` blocks grouped by physical interface. Nothing said to
+  do this, so designs came out with their boundary blocks `ISOLATED`.
+- Stated that the hide lists name *categories*, not literal name globs, so a
+  hand-written `clk_rst_gen` is recognised as a clock primitive.
+- Stated that a CDC **block** and a `cdc` **edge** never describe the same
+  crossing, and which clock belongs in `domain` vs `domain_b`.
+- The TEXT_BLOCK recipe now names the field that actually shortens a label
+  (a string `label`, not `width`).
+- Fixed the retry cap, which read as 3 renders in `SKILL.md` and 4 in
+  `references/validation.md`.
+- Documented that a block's `side` must agree with its `(row, col)` in the
+  schema table, not only in a validation recipe.
+- `validate_spec.py` echoes the path as it was given rather than rewritten
+  with the host's separators.
+
+### Clock domains and CDC
+
 - Added non-fatal `LEGEND_UNUSED` hints for declared clock domains that paint no
   block or lane, and `CDC_ORIENTATION` hints when connected left/right neighbors
   suggest a CDC split is reversed.
@@ -12,6 +81,18 @@
   sides and recommend the best unambiguous setting.
 - Allowed `external: true` blocks to declare `domain`; these now keep the domain
   fill and use a dashed off-chip border. External CDC blocks remain invalid.
+
+### Code
+
+- New `geometry.py` (text metrics and orthogonal predicates), `gridmodel.py`
+  (cell arithmetic and block label rows) and `routing.py`. The glyph-advance
+  table, `rect_overlap_area` and two divergent `seg_rect_clip` implementations
+  were duplicated across `render.py` and `validate.py`; they now live once.
+- `render.py` validates the spec before rendering, so a missing field is a
+  numbered message instead of a `KeyError` traceback, and takes proper
+  `argparse` arguments with `--help`.
+- SVG ids built from spec ids are sanitised, so a block called "DMA / SG" no
+  longer emits a dangling `url(#grad-DMA / SG)` reference.
 
 ## 1.2.10
 

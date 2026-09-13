@@ -70,10 +70,10 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `domain_b` | string  | optional  | Internal CDC blocks only; renders a split fill. Must be a declared domain **different** from `domain`. |
 | `cdc_side` | string  | optional  | CDC blocks only: side occupied by `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` occupies the opposite half. Match this to the physical position of neighboring blocks that consume each clock. |
 | `external` | boolean | optional  | True = off-chip/off-die. Without `domain`, renders neutral grey; with `domain`, uses the domain fill plus a dashed off-chip border. Cannot set `domain_b`. |
-| `side`     | string  | optional  | `external` blocks only: `left`/`right`/`top`/`bottom` canvas edge; the inward-facing side becomes the preferred port. |
+| `side`     | string  | optional  | `external` blocks only: `left`/`right`/`top`/`bottom` canvas edge; the inward-facing side becomes the preferred port. **It must agree with the block's `(row, col)`** - `side: "right"` belongs in the rightmost column. A contradiction points the port off-canvas and is reported as `CANVAS_BOUNDS`. |
 | `row`      | number  | required  | 0-indexed grid row, in 0.25 steps. |
 | `col`      | number  | required  | 0-indexed grid column, in 0.25 steps. One block per `(row, col)`. |
-| `w`        | int     | optional  | Per-block width override, px (positive int). Defaults to `grid.cell_w`. |
+| `w`        | int     | optional  | Per-block width override, px (positive int). Defaults to `grid.cell_w`. An oversized block spills into neighbouring cells; `validate_spec.py` rejects the resulting overlap, so leave those cells free. |
 | `h`        | int     | optional  | Per-block height override, px (positive int). Defaults to `grid.cell_h`. |
 | `group`    | string  | optional  | Group id from `groups` (the parent module at depth > 1). Members are wrapped in a dashed rectangle. |
 
@@ -141,30 +141,51 @@ borders freely and the validator excludes `group_*` rects from its block list.
 | `from`  | string        | required | Block id (must exist). |
 | `to`    | string        | required | Block id (must exist). |
 | `kind`  | string        | required | One of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `generic`. |
-| `width` | int \| string | optional | Bit width int (rendered `<n>b`) or short protocol/parameter label matching `^\d+b?$|^[\w/+\- ]{1,24}$`. Long unlabeled arrows fail the BITWIDTH check. |
-| `route` | object        | optional | Per-edge routing override. See *edges[].route*. |
-| `label` | object        | optional | Per-edge label placement override. See *edges[].label*. |
+| `width` | int \| string | optional | Bit width int (rendered `<n>b`) or short protocol/parameter label. Bus notation is fine: `64`, `"[31:0]"`, `"1.5 Gbps"`, `"x4"`. Long unlabeled arrows fail the BITWIDTH check. |
+| `from_side` | string     | optional | Force which face of the **source** block this wire leaves (`left`, `right`, `top`, `bottom`). Names a face, not a coordinate - the router still finds the path. |
+| `to_side`   | string     | optional | Same for the face of the **target** block it enters. |
+| `dir`   | string        | optional | `"forward"` (default) draws one arrowhead; `"both"` draws a head at each end for a bus that carries traffic both ways. |
+| `label` | string \| object | optional | A **string** is the text to draw (max 48 chars), replacing the kind prefix + `width`. An **object** is a placement override; see *edges[].label*. |
+| `route` | object        | optional | Escape hatch. See *edges[].route* - you should not need it. |
 
-Each ordered `(from, to)` pair must be unique (duplicates would render
-duplicate SVG ids). For two links between the same blocks, merge the labels
-(e.g. `"cmd + rsp"`) or route one through a named intermediate block.
+`from` -> `to` is the **initiator -> target** direction: the arrowhead points
+at the block being accessed, not at the block the data happens to flow toward.
+A CPU reading memory is `cpu -> mem`. Use `dir: "both"` when the link is
+genuinely symmetric, and two edges when request and response deserve separate
+labels.
+
+The kind prefix is not repeated if you already wrote it: `kind: "axi-mm"` with
+`width: "AXI-MM 64b"` renders `AXI-MM 64b`, not `AXI-MM AXI-MM 64b`.
+
+Two edges may share the same `(from, to)` pair - a request bus and its response
+bus are two wires. The renderer suffixes the second SVG id (`...-2`).
+
+Set `from_side` / `to_side` when the router's choice is legal but reads
+badly - typically one wire crossing another on the way out of a busy block.
+It is the right tool for nudging a single wire: moving the block instead
+re-routes *every* wire attached to it. Setting only one of the two leaves the
+other end to geometry, which is usually what you want.
 
 ### edges[].route
 
-Default: side endpoints + single-bend Manhattan path with lane offsets to keep
-parallel edges apart. Prefer `mode` over `points` - absolute coords go stale
-when blocks move; `mode: "direct"` survives layout edits. Use `points` only for
-an awkward wire where auto-routing collides with a neighbor.
+**Do not use this.** The router searches the free channels between blocks: it
+goes around obstacles, keeps parallel wires apart, and prices crossings. Hand
+waypoints are worse than what it produces and go stale the moment a block
+moves, a title is added, or an edge is added to either endpoint.
+
+If a route looks wrong, the layout is the problem - move the blocks, or widen
+`grid.gutter_x` / `gutter_y` to give the router more room.
 
 | Field    | Type             | Default  | Description |
 |----------|------------------|----------|-------------|
-| `mode`   | string           | `"auto"` | `"auto"`/`"orthogonal"`: standard Manhattan with parallel-edge lane offsets. `"direct"`: no lane offset - one straight segment when collinear, one bend otherwise. Never diagonal. |
-| `points` | `[[x, y], ...]`  | omitted  | Explicit waypoints in **final SVG coordinates**; when set this *is* the path (no endpoint selection or routing). >=2 points; **consecutive points must share x or y** (diagonals rejected - insert `(x2, y1)` or `(x1, y2)`). A point touching a block must leave/enter perpendicular to that side - add a short outward stub before turning. |
+| `mode`   | string           | `"auto"` | `"auto"`/`"orthogonal"`: search for a clear channel. `"direct"`: skip the search and take the plain single-bend path, obstacles and all. Never diagonal. |
+| `points` | `[[x, y], ...]`  | omitted  | Last-resort explicit waypoints in **final SVG coordinates**; when set this *is* the path. >=2 points; **consecutive points must share x or y** (diagonals rejected). A point touching a block must leave/enter perpendicular to that side. An edge with `points` claims no port, so it never shifts the other wires on its blocks. |
 
 ### edges[].label
 
-Auto-placed at the longest path segment. Setting any field below also disables
-the auto-clamp that pulls the label back onto the endpoints' span.
+A string `label` is text (see the table above). An **object** places the label:
+it is auto-placed on the longest path segment, and setting any field below
+disables the auto-clamp that keeps it centred on that segment.
 
 | Field     | Type   | Default | Description |
 |-----------|--------|---------|-------------|
@@ -194,6 +215,6 @@ Full AXI and AXI4-Lite are separate kinds despite shared port names: pick
 |------------|---------|-------------|
 | `cell_w`   | 220     | Block width (px). Widen if block names truncate. |
 | `cell_h`   | 90      | Block height (px). |
-| `gutter_x` | 90      | Horizontal gutter between columns. Widen if edge labels overflow into blocks. |
+| `gutter_x` | 120     | Horizontal gutter between columns. Widen to give the router more channels, or if edge labels crowd blocks. |
 | `gutter_y` | 70      | Vertical gutter between rows. |
 | `margin`   | 36      | Canvas margin around the grid. |

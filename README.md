@@ -139,12 +139,15 @@ Dark mode:
 - **Functional background bands** (`bands`) and clock-domain lanes (`lanes`) for broad visual grouping, plus `legend: false` / `legend: compact` when large diagrams should spend the canvas on architecture instead of keys.
 - **Explicit extraction guidance** so clean architecture defaults can be overridden for implementation-detail diagrams without adding inert renderer metadata.
 - **Edge styles per kind**: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc` (purple dashed), `generic`. Distinct strokes and arrowheads, plus a connection-styles legend below the clock-domain legend.
-- **Manhattan single-bend routing** with **interval-coloring lane assignment**: parallel edges sharing a gutter that *actually* overlap in y/x get distinct lanes; non-overlapping edges share a lane so labels stay in the gutter midpoint.
-- **Row/column gutter detours** for same-row or same-column edges that need to pass around intermediate blocks.
+- **Obstacle-aware orthogonal routing**: an A* search over the free channels between blocks. Wires go *around* blocks rather than through them, keep clear of each other, and pay for corners and crossings, so specs never need hand-written waypoints - none of the sample specs in this repo has one.
+- **Geometry-ordered ports**: connections leave a block side in the order the connected blocks sit, so a fan-out doesn't cross itself on the way out.
+- **Port-side hints** (`from_side` / `to_side` on an edge) name the face a wire leaves or enters when the router's choice is legal but reads badly. They name a face, never a coordinate - the router still finds the path, and a hint on one end leaves the other to geometry.
 - **WCAG-style text contrast**: block text auto-flips between light and dark by relative-luminance contrast so labels read on every fill, including CDC gradients.
 - **Light + dark themes** (`theme: dark` in the JSON or `--theme dark` on the CLI). Dark mode uses pure black canvas with brightened accent colors for arrows, labels, and external blocks.
 - **Edge bitwidth labels** at the bend midpoint, with a subtle pill mask so the line doesn't pierce the text.
-- **Geometry validator** (`validate.py`) catches line-through-block crossings, exact arrow-route overlaps, parallel-arrow collisions, unnecessary route loops, floating endpoints, stub arrows (shaft shorter than arrowhead), tangential block entry/exit, labels overlapping foreign blocks, arrows piercing other arrows' labels, multiple endpoints meeting at the same block port, and missing edge labels.
+- **Bidirectional edges** (`dir: "both"`) and repeated connections between the same pair of blocks, for request/response bus pairs.
+- **Spec validator** (`validate_spec.py`, also run automatically by `render.py`) predicts the rendered geometry from the JSON: it rejects blocks that would overlap on the canvas and labels that would not fit inside their block, on top of the structural checks.
+- **Geometry validator** (`validate.py`) catches line-through-block crossings, exact arrow-route overlaps, parallel-arrow collisions, unnecessary route loops, floating endpoints, stub arrows (shaft shorter than arrowhead), tangential block entry/exit, labels overlapping foreign blocks, arrows piercing other arrows' labels, multiple endpoints meeting at the same block port, missing edge labels, and clipped content. It also reports non-fatal warnings for wires that cross each other and for blocks nothing connects to.
 
 ## Files
 
@@ -158,7 +161,10 @@ All runtime files live under [`skills/hdldiagzero/`](skills/hdldiagzero/) - the 
 | [skills/hdldiagzero/LICENSE](skills/hdldiagzero/LICENSE) | MIT license bundled with the runtime. |
 | [skills/hdldiagzero/agents/openai.yaml](skills/hdldiagzero/agents/openai.yaml) | Marketplace/UI metadata for skill lists and default prompts. |
 | [skills/hdldiagzero/assets/hdldiagzero-small.svg](skills/hdldiagzero/assets/hdldiagzero-small.svg) | Small icon used by marketplace/UI metadata. |
-| [skills/hdldiagzero/render.py](skills/hdldiagzero/render.py) | JSON -> SVG renderer. |
+| [skills/hdldiagzero/render.py](skills/hdldiagzero/render.py) | JSON -> SVG renderer. Validates the spec before rendering. |
+| [skills/hdldiagzero/routing.py](skills/hdldiagzero/routing.py) | Obstacle-aware orthogonal wire router (A* over the free channels between blocks). |
+| [skills/hdldiagzero/gridmodel.py](skills/hdldiagzero/gridmodel.py) | Cell arithmetic and block label rows, shared by the renderer and the spec validator. |
+| [skills/hdldiagzero/geometry.py](skills/hdldiagzero/geometry.py) | Text metrics and orthogonal-geometry predicates, shared by all three scripts. |
 | [skills/hdldiagzero/validate.py](skills/hdldiagzero/validate.py) | SVG geometry validator (exit code 0/1/2; stdout carries the violation count). |
 | [skills/hdldiagzero/validate_spec.py](skills/hdldiagzero/validate_spec.py) | JSON spec validator - run before the renderer to catch structural errors. |
 | [skills/hdldiagzero/references/schema.md](skills/hdldiagzero/references/schema.md) | Full JSON schema, loaded on demand. |
@@ -240,7 +246,7 @@ Runs the same checks as CI:
 4. **Sample snapshots** - re-renders every tracked `sample_*.svg` from its spec (light + dark) and diffs it against the committed file, so a rendering change that still passes geometry validation cannot land silently. The compare is newline-normalized, so it is OS-agnostic. After an intentional rendering change, refresh the tracked samples with `python tests.py --update-samples` and commit the result.
 5. **Install dry-run** - copies the runtime files into a throwaway dir, asserts every runtime file is present, and asserts repo-only files (README, tests, fixtures) were *not* copied.
 
-Test conditions: pure Python stdlib, no external tools, runs in well under 10 s on any modern machine. Verified on the OS / Python matrix in [.github/workflows/ci.yml](.github/workflows/ci.yml) (Linux / macOS / Windows x Python 3.10 / 3.12).
+Test conditions: pure Python stdlib, no external tools, runs in roughly 15 s on any modern machine. Verified on the OS / Python matrix in [.github/workflows/ci.yml](.github/workflows/ci.yml) (Linux / macOS / Windows x Python 3.10 / 3.12).
 
 If your system temp dir isn't writable (locked-down corporate Windows, sandboxed runner, etc.), tests fall back to `<repo>/tmp/` (gitignored). Override the location with the env var `HDLDIAG_TEST_TMP=/path/of/your/choice`.
 

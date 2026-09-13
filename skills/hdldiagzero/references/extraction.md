@@ -34,7 +34,7 @@ user. If there's an obvious one, just use it without asking.
 ## 2. Walking hierarchy to depth N
 
 Default depth = 1: the top + its direct children only. Apply the extraction
-policy in section 4 at every depth.
+policy in section 5 at every depth.
 
 ### Verilog / SystemVerilog
 - Within each module, find instantiations: `<module_name> <inst_name> (...)`.
@@ -110,6 +110,18 @@ For those cases, keep the block on its primary `domain` and draw the
 crossing as an explicit `cdc` edge into / out of the block. The diagram
 stays honest: large boxes only get split fills when the CDC is structural.
 
+**The two rules never both apply to the same crossing.** When the block
+carries the split fill, it *is* the crossing, so its edges revert to whatever
+protocol they actually carry - an async stream FIFO drawn as a CDC block has
+`axi-stream` edges on both sides, not `cdc` edges. Use a `cdc` edge only for a
+crossing that no block on the diagram represents.
+
+**Which domain goes in `domain` vs `domain_b`:** put the upstream / primary
+side in `domain` and the side the block crosses *into* in `domain_b`. For an
+APB bridge fed from an AXI fabric, `domain` is the AXI clock and `domain_b` is
+the APB clock. The choice matters because `cdc_side` names the face occupied
+by `domain_b`.
+
 Common domain names you'll see:
 
 | Pattern                          | Typical meaning                          |
@@ -125,14 +137,47 @@ CDC primitive search:
 rg -n "xpm_cdc_|async_fifo|handshake_cdc|xpm_fifo_async" --type=verilog --type=vhdl
 ```
 
-## 4. Extraction policy
+## 4. Top-level ports become external blocks
+
+The top module's own ports are the chip boundary, and they are part of the
+architecture. Group them by physical interface and add one `external: true`
+block per group, then connect it to the internal block that drives or
+consumes it. Skip this and the blocks at the edge of the design terminate in
+nothing - the validator reports each of them as `ISOLATED`, correctly.
+
+Group by connector, not by signal. A DDR4 interface is one block, not
+`ddr4_a` + `ddr4_ba` + `ddr4_dq` + `ddr4_dqs_p`:
+
+| Ports on the top module                          | One external block  |
+|--------------------------------------------------|---------------------|
+| `ddr4_a`, `ddr4_ba`, `ddr4_dq`, `ddr4_ck_p`, ...  | "DDR4 SDRAM"        |
+| `mipi_data_p[3:0]`, `mipi_clk_p`                  | "MIPI CSI-2 camera" |
+| `uart_tx`, `uart_rx`, `spi_*`, `gpio_io`          | "Board I/O"         |
+| `eth_rxd`, `eth_txd`, `eth_mdio`                  | "PHY / RJ45"        |
+
+Rules:
+
+- Give the block a human name ("DDR4 SDRAM"), not the port prefix.
+- Put it in the row or column that matches where it physically leaves the
+  chip, and set `side` to that canvas edge - `side` must agree with the
+  block's `(row, col)` or its port faces off-canvas.
+- Use `width` / `label` for what the interface carries ("DDR4 64b",
+  "MIPI x4"), not for the port count.
+- Clock, reset, and JTAG ports are **not** external blocks by default; they
+  follow the hide policy below.
+
+## 5. Extraction policy
 
 The clean architecture default is to hide low-level implementation detail.
 These are extraction-time choices, not JSON metadata. If the user asks to show
 primitives, processor internals, debug, clocks/resets, or implementation
 detail, include that structure at the requested hierarchy depth.
 
-Default hidden categories:
+Default hidden categories. The patterns name the *category*, not an
+exhaustive glob - hand-written RTL rarely matches a vendor primitive
+name, so a `clk_rst_gen` wrapper is a clock primitive here and a RISC-V
+`jtag_dm` / `dm_top` is debug. Judge what the module is for, not what it
+is called.
 
 - **Vendor / generated trees**: anything under `*.cache/`, `*.gen/`,
   `*.runs/`, `vivado_proj/`, `quartus/db/`, `*.IP_user_files/`, `ip/`,
@@ -149,13 +194,14 @@ Default hidden categories:
   debug-oriented diagrams.
 - **Debug-only IP**: `ila_*`, `vio_*`, `system_ila`, `*_debug_*`. Drop
   unless the user asks for debug-oriented diagrams.
-- **Clock primitives**: `MMCME*`, `PLLE*`, `BUFG*`, `clk_wiz*`. Drop -
+- **Clock primitives**: `MMCME*`, `PLLE*`, `BUFG*`, `clk_wiz*`, and any
+  user-written PLL / clock-and-reset generator wrapper. Drop -
   the diagram encodes domain by color, not topology. Include only when
   the user asks for clock/reset topology.
 - **Reset primitives**: `proc_sys_reset`, `xpm_cdc_async_rst`. Drop unless
   the user asks for clock/reset topology.
 
-## 5. Classifying each connection
+## 6. Classifying each connection
 
 Inspect the port declarations connecting two blocks:
 
@@ -172,7 +218,7 @@ Inspect the port declarations connecting two blocks:
 OpenTitan `TL` / `TL-UL` connections are TileLink and should use `tilelink`,
 not `generic`.
 
-## 6. Width extraction
+## 7. Width extraction
 
 Always read the actual port declaration; don't guess.
 

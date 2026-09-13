@@ -38,6 +38,12 @@ before calling the renderer.
 - Optional per-block `w` and `h` are positive ints in pixels. Use them for
   local block-size overrides; omit them for the diagram-wide `grid.cell_w` /
   `grid.cell_h` defaults.
+- No two blocks may overlap on the canvas. This is checked against the
+  *rendered* rectangles, so it catches quarter-step placement and `w` / `h`
+  overrides that spill into a neighbouring cell - not just two blocks sharing
+  the same `(row, col)`.
+- Every block label row must fit inside the block at the size it will be
+  drawn. Split long text with `lines`, shorten it, or widen the block.
 - `label` and `sublabel` are strings if present. `lines`, when present, is a
   non-empty list of strings and becomes the complete rendered block text;
   `label` / `sublabel` are ignored.
@@ -45,8 +51,8 @@ before calling the renderer.
   int `0` both fail).
 - `side`, when present, is one of `left`, `right`, `top`, `bottom`. Use it on
   edge-placed external blocks so arrows connect to the inward-facing side.
-- An `external: true` block cannot also set `domain` or `domain_b` - the
-  block isn't in any internal clock domain by definition.
+- An `external: true` block may set `domain` (it keeps its dashed off-chip
+  border while taking the domain's fill). It may not set `domain_b`.
 - A non-external block must set `domain`, and that domain must be declared
   in `domains`.
 - `domain_b` (if set on a non-external block) must reference a declared
@@ -108,13 +114,19 @@ before calling the renderer.
 ## Fix recipes
 
 ### CROSSING
-Move one of the involved blocks to a different `(row, col)` so the route
-doesn't cross the offender, OR introduce an intermediate block to break the
-route, OR widen `gutter_x` / `gutter_y` so the bend has room.
+The router goes around blocks, so this means it found no clear channel at all
+and fell back to a direct route (`render.py` warns on stderr when that
+happens). Give it room: widen `gutter_x` / `gutter_y`, or move the crowded
+blocks apart. Do **not** answer this with `route.points`.
 
 ### TEXT_BLOCK on edge labels
 The label is too long for its gutter. In order of cheapness:
-1. Shorten the label (`64b` instead of `AXI-MM 64b`).
+1. Shorten the text with a **string `label`** on the edge - e.g.
+   `"label": "64b"`. Editing `width` cannot do this: the kind prefix is
+   prepended to `width`, so `"width": "64b"` on an `axi-mm` edge still draws
+   "AXI-MM 64b". A string `label` replaces the prefix and the width outright,
+   and on its own satisfies the BITWIDTH check, so you do not need to keep a
+   `width` alongside it.
 2. Increase `gutter_x` / `gutter_y` in the spec's `grid`.
 3. Move the source / target blocks to non-adjacent grid cells.
 
@@ -138,11 +150,12 @@ fine: `"width": "RGMII"` / `"width": "SPI"`. For parametric widths use the
 parameter name: `"width": "DATA_W"`.
 
 ### TEXT_ARROW
-Almost always a hand-edited SVG, not the renderer. Re-render from the JSON.
+The gutter is too crowded for the label to find clear space. Widen
+`gutter_x` / `gutter_y`, shorten the label, or move the blocks apart.
 
 ### STUB / SPACING
-Almost never with the renderer. If they fire, it's a renderer bug - capture
-the JSON and the SVG and report.
+Almost never with the renderer - it prices both. If they fire, it's a
+renderer bug: capture the JSON and the SVG and report.
 
 ### DIAGONAL
 Either a hand-edited SVG or explicit `route.points` whose consecutive entries
@@ -151,14 +164,18 @@ Re-render from the JSON, or insert an intermediate orthogonal waypoint
 (`[x1, y1] -> [x2, y1] -> [x2, y2]` instead of `[x1, y1] -> [x2, y2]`).
 
 ### ENDPOINT
-Usually explicit `route.points`. The first point must sit exactly on the
+Almost always explicit `route.points`. The first point must sit exactly on the
 source block boundary and the last point must sit exactly on the target block
 boundary. Do not start inside the block or in the gutter. Use the rendered
 block `x/y/width/height` values, or prefer `route.mode` when a standard route
 is enough.
 
 ### PERPENDICULAR
-Usually explicit `route.points`. A route point on a block's left/right side
+Almost always explicit `route.points`: the router leaves and enters
+perpendicular by construction. The one other source is the fallback the
+renderer draws for an edge the search could not place at all - that prints a
+`warning: no clear channel for ...` on stderr, so check there before hunting
+the JSON. A route point on a block's left/right side
 must connect to a horizontal segment; a point on a top/bottom side must connect
 to a vertical segment. The segment must point outward from the block before it
 turns. Add a short stub:
@@ -187,9 +204,26 @@ row/column that matches its `side` (a `side: "right"` block belongs in the
 rightmost column), or drop the `side` hint and let the renderer pick the
 nearest side.
 
+## Warnings
+
+Warnings never fail the run. They describe legal output that is probably not
+what was meant.
+
+### ARROW_CROSSING
+Two wires cross. The router prices crossings heavily, so this means the layout
+left no channel - or the topology is genuinely non-planar, in which case the
+crossing is correct and should stay. Try reordering the blocks so the two
+wires run in different channels.
+
+### ISOLATED
+A block no wire touches. Usually an edge was dropped; a diagram that draws a
+crypto block with nothing attached is claiming the design does not connect it.
+Connect it, or drop the block. Legitimately standalone blocks (a PLL, a pad
+ring) can keep the warning.
+
 ## When iteration doesn't converge
 
-Cap at 3 retries. If the validator still reports after the 4th render:
+Cap at 3 *fix* attempts - the first render plus up to three retries, so at most 4 renders. If the validator still reports after that:
 
 - Print the remaining violations verbatim (so the user sees what failed).
 - Tell the user the layout isn't converging.

@@ -14,8 +14,8 @@ Checks:
   7. TEXT_TEXT   - significant overlap between two separate text labels
   8. PORT        - two arrows attaching to the same block within MIN_PORT_SEP px
                    (i.e. effectively meeting at the same point)
-  9. BITWIDTH    - an arrow longer than BITWIDTH_MIN_ARROW_LEN with no nearby
-                   text containing a digit (no bitwidth indicator at midpoint)
+  9. BITWIDTH    - an arrow longer than BITWIDTH_MIN_ARROW_LEN carrying no
+                   label at all (no bitwidth or protocol name on the wire)
  10. DIAGONAL    - an arrow segment that is neither horizontal nor vertical.
                    The layout language is strictly orthogonal; diagonals are
                    always a routing bug.
@@ -27,14 +27,21 @@ Checks:
  14. CANVAS_BOUNDS - a block, text label, or arrow extends past the SVG canvas
                    edge and is clipped by the viewBox.
 
-Exit code = number of violations (0 = pass). Writes a structured report to stdout
-that the calling agent can feed back into the next generation pass.
+Warnings (reported, but never fail the run - these describe legal output that
+is probably not what was meant):
+  ARROW_CROSSING - two wires cross each other.
+  ISOLATED       - a block that no wire attaches to.
+
+Exit code: 1 if there is at least one violation, else 0. Writes a structured
+report to stdout that the calling agent can feed back into the next generation
+pass.
 
 Caveats:
   - Assumes a flat coordinate space (no nested <g transform="...">).
   - Path parser handles M/L/H/V/Z. Curves (C/Q/A) are sampled at endpoints only.
-  - Block detection: any <rect> with width >= 40 and height >= 25 is treated as a
-    block. Smaller rects (legend swatches, decorations) are ignored.
+  - Block detection: rects the renderer marked `data-role="block"`. For SVGs
+    from elsewhere it falls back to size (width >= 40, height >= 25) and skips
+    ids prefixed group_/lane_/band_/legend_.
   - Text bbox width is estimated by summing per-glyph advance widths (Adobe AFM
     metrics for the Helvetica / Arial-class sans stack) at the element's
     font-size; height is the font-size. No hinting / kerning, but far closer
@@ -46,6 +53,14 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+
+from geometry import (
+    collinear_overlap,
+    rect_overlap_area,
+    seg_rect_clip,
+    segments_cross,
+    text_width,
+)
 
 MIN_SPACING = 15.0       # px - parallel arrows closer than this are unreadable
 MIN_OVERLAP = 8.0        # px - ignore only tiny endpoint/rounding coincidences
@@ -60,46 +75,10 @@ TEXT_TEXT_MIN_OVERLAP = 150.0 # px^2 - about one 12px text row of overlap
 BITWIDTH_MIN_ARROW_LEN = 50.0  # px - arrows shorter than this are exempt from bitwidth check
 LOOP_EXCESS = 10.0       # px - one small Manhattan nudge before calling a loop
 CANVAS_BOUNDS_TOL = 2.0  # px - content within this of the canvas edge isn't clipped
+CLEARANCE_SLACK = 1.0    # px - endpoint attachment slack on top of EDGE_TOLERANCE
 
 SVG_NS = "http://www.w3.org/2000/svg"
 NS = {"svg": SVG_NS}
-
-# Per-glyph advance widths (1/1000 em) for the Helvetica / Arial-class sans
-# stack the renderer emits, from the Adobe AFM metrics. Summing real advances
-# is what makes the text checks honest: a monospace "len * 0.55" ratio scores
-# "WWMM" and "iiil" identically, which produced both phantom TEXT_* overlaps
-# and missed real ones. Arial is metrically near-identical to Helvetica, and
-# these ratios are stable across the sans fonts in FONT_STACK, so this is a far
-# better estimate than a flat factor even when the viewer substitutes a font.
-GLYPH_ADVANCE = {
-    " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667,
-    "'": 191, "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333,
-    ".": 278, "/": 278, "0": 556, "1": 556, "2": 556, "3": 556, "4": 556,
-    "5": 556, "6": 556, "7": 556, "8": 556, "9": 556, ":": 278, ";": 278,
-    "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015, "A": 667, "B": 667,
-    "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722, "I": 278,
-    "J": 500, "K": 667, "L": 556, "M": 833, "N": 722, "O": 778, "P": 667,
-    "Q": 778, "R": 722, "S": 667, "T": 611, "U": 722, "V": 667, "W": 944,
-    "X": 667, "Y": 667, "Z": 611, "[": 278, "\\": 278, "]": 278, "^": 469,
-    "_": 556, "`": 333, "a": 556, "b": 556, "c": 500, "d": 556, "e": 556,
-    "f": 278, "g": 556, "h": 556, "i": 222, "j": 222, "k": 500, "l": 222,
-    "m": 833, "n": 556, "o": 556, "p": 556, "q": 556, "r": 333, "s": 500,
-    "t": 278, "u": 556, "v": 500, "w": 722, "x": 500, "y": 500, "z": 500,
-    "{": 334, "|": 260, "}": 334, "~": 584,
-}
-GLYPH_ADVANCE_DEFAULT = 556  # unknown / non-ASCII glyph: a typical lowercase advance
-
-
-def text_width(s, font_size):
-    """Rendered advance width of *s* at *font_size* px, via proportional metrics.
-
-    Sums per-glyph advances from GLYPH_ADVANCE rather than the old
-    len(s) * font * 0.55 monospace approximation, so mixed-width strings are
-    measured honestly.
-    """
-    ems = sum(GLYPH_ADVANCE.get(ch, GLYPH_ADVANCE_DEFAULT) for ch in s)
-    return ems / 1000.0 * font_size
-
 
 @dataclass
 class Block:
@@ -121,6 +100,11 @@ class Arrow:
     points: list
     marker_id: str | None = None
     stroke_width: float = 1.0
+    # Block ids this edge connects, from data-from / data-to. Matching an
+    # arrow to its blocks by substring instead - which is what the port checks
+    # used to do - pairs 'dma' with 'edge_ic_to_dma2'.
+    from_id: str = ""
+    to_id: str = ""
 
 
 @dataclass
@@ -137,6 +121,12 @@ class TextBox:
     y1: float
     x2: float
     y2: float
+    # Set from data-role / data-owner when the renderer marked the element.
+    # Guessing ownership by proximity - which is all this could do before -
+    # hands a label to whichever wire happens to pass nearest, so a dense
+    # region could strip a wire of its own bitwidth label and blame the wire.
+    role: str = ""
+    owner: str = ""
 
     @property
     def rect(self):
@@ -203,14 +193,19 @@ def text_bbox(elem):
             except ValueError:
                 pass
     anchor = elem.get("text-anchor", "start")
-    width = max(text_width(s, font), font * 0.6)
+    bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
+    width = max(text_width(s, font, bold=bold), font * 0.6)
     height = font
     if anchor == "middle":
         x -= width / 2
     elif anchor == "end":
         x -= width
     # SVG text y is the baseline; bbox spans ~85% above and ~15% below.
-    return TextBox(s, x, y - height * 0.85, x + width, y + height * 0.15)
+    return TextBox(
+        s, x, y - height * 0.85, x + width, y + height * 0.15,
+        role=elem.get("data-role", "") or "",
+        owner=elem.get("data-owner", "") or "",
+    )
 
 
 def parse_path(d):
@@ -339,17 +334,25 @@ def parse_svg(path):
             h = float(r.get("height", 0))
         except (TypeError, ValueError):
             continue
-        if w < MIN_BLOCK_W or h < MIN_BLOCK_H:
-            continue
-        # Skip the canvas background rect (spans the full SVG).
-        if svg_w and svg_h and w >= svg_w * 0.95 and h >= svg_h * 0.95:
-            continue
         bid = r.get("id", f"rect{len(blocks)}")
-        # Skip hierarchical group containers, clock-domain lane backgrounds,
-        # and the legend card - they're decorative, not real blocks, and edges
-        # are expected to cross their borders / draw over their fills.
-        if bid.startswith(("group_", "lane_", "band_", "legend_")):
-            continue
+        role = r.get("data-role", "")
+        if role:
+            # The renderer says what this rect is. Trust it: matching on an id
+            # prefix instead used to erase real blocks from validation entirely
+            # whenever a design legitimately named one `lane_ctrl` or `band_sel`.
+            if role != "block":
+                continue
+        else:
+            if w < MIN_BLOCK_W or h < MIN_BLOCK_H:
+                continue
+            # Skip the canvas background rect (spans the full SVG).
+            if svg_w and svg_h and w >= svg_w * 0.95 and h >= svg_h * 0.95:
+                continue
+            # Fallback for SVGs this renderer did not produce: hierarchical
+            # group containers, clock-domain lane backgrounds and the legend
+            # card are decorative, and edges are expected to cross them.
+            if bid.startswith(("group_", "lane_", "band_", "legend_")):
+                continue
         b = Block(bid, bid, x, y, w, h)
         b.label = find_label_for_rect(root, r, b)
         blocks.append(b)
@@ -373,7 +376,11 @@ def parse_svg(path):
             if len(pts) < 2:
                 continue
             aid = elem.get("id", f"path{len(arrows)}")
-            arrows.append(Arrow(aid, pts, mid, sw))
+            arrows.append(Arrow(
+                aid, pts, mid, sw,
+                from_id=elem.get("data-from", "") or "",
+                to_id=elem.get("data-to", "") or "",
+            ))
         elif tag == "line":
             try:
                 x1 = float(elem.get("x1", 0)); y1 = float(elem.get("y1", 0))
@@ -406,28 +413,6 @@ def parse_svg(path):
 
 def segments(arrow):
     return list(zip(arrow.points, arrow.points[1:]))
-
-
-def seg_rect_clip(seg, rect):
-    """Liang-Barsky: returns True if segment crosses rect interior."""
-    (px1, py1), (px2, py2) = seg
-    x1, y1, x2, y2 = rect
-    dx = px2 - px1
-    dy = py2 - py1
-    t_min, t_max = 0.0, 1.0
-    for p, q in [(-dx, px1 - x1), (dx, x2 - px1), (-dy, py1 - y1), (dy, y2 - py1)]:
-        if p == 0:
-            if q < 0:
-                return False
-        else:
-            t = q / p
-            if p < 0:
-                if t > t_max: return False
-                t_min = max(t_min, t)
-            else:
-                if t < t_min: return False
-                t_max = min(t_max, t)
-    return (t_max - t_min) > 1e-3
 
 
 def endpoint_on_rect(point, rect, tol=EDGE_TOLERANCE):
@@ -550,10 +535,13 @@ def check_perpendicular_ports(blocks, arrows):
             candidates = endpoint_block_side_candidates(endpoint, blocks)
             if not candidates:
                 continue
-            id_matches = [
-                (b, side) for b, side in candidates
-                if b.id.lower() in a.id.lower()
-            ]
+            endpoints = {a.from_id, a.to_id} - {""}
+            if endpoints:
+                id_matches = [(b, side) for b, side in candidates
+                              if b.id in endpoints]
+            else:
+                id_matches = [(b, side) for b, side in candidates
+                              if b.id.lower() in a.id.lower()]
             candidates = id_matches or candidates
             failures = []
             for b, side in candidates:
@@ -729,21 +717,8 @@ def check_spacing(arrows):
 
 
 def segment_overlap(s1, s2):
-    """Return overlapping length when two orthogonal segments share a line."""
-    (x1, y1), (x2, y2) = s1
-    (x3, y3), (x4, y4) = s2
-    eps = 1e-6
-    if abs(y1 - y2) <= eps and abs(y3 - y4) <= eps and abs(y1 - y3) <= eps:
-        lo = max(min(x1, x2), min(x3, x4))
-        hi = min(max(x1, x2), max(x3, x4))
-        if hi - lo >= MIN_OVERLAP:
-            return hi - lo, ((lo + hi) / 2, y1)
-    if abs(x1 - x2) <= eps and abs(x3 - x4) <= eps and abs(x1 - x3) <= eps:
-        lo = max(min(y1, y2), min(y3, y4))
-        hi = min(max(y1, y2), max(y3, y4))
-        if hi - lo >= MIN_OVERLAP:
-            return hi - lo, (x1, (lo + hi) / 2)
-    return None
+    """Overlapping length of two collinear orthogonal segments, or None."""
+    return collinear_overlap(s1, s2, min_len=MIN_OVERLAP)
 
 
 def check_overlapping_segments(arrows):
@@ -787,14 +762,6 @@ def rects_overlap(r1, r2):
     return not (x2a <= x1b or x2b <= x1a or y2a <= y1b or y2b <= y1a)
 
 
-def rect_overlap_area(r1, r2):
-    x1a, y1a, x2a, y2a = r1
-    x1b, y1b, x2b, y2b = r2
-    w = min(x2a, x2b) - max(x1a, x1b)
-    h = min(y2a, y2b) - max(y1a, y1b)
-    return max(0.0, w) * max(0.0, h)
-
-
 def point_in_rect(px, py, rect):
     x1, y1, x2, y2 = rect
     return x1 <= px <= x2 and y1 <= py <= y2
@@ -824,23 +791,26 @@ def check_text_overlap(blocks, arrows, texts):
     """A block can overlap its own label; an arrow can pass through its own
     edge label. Anything else is a violation."""
     violations = []
+    by_id = {b.id: b for b in blocks}
     for tb in texts:
-        # Identify the owning block: smallest block whose rect contains the text centroid.
-        owner_block = None
-        for b in blocks:
-            if point_in_rect(tb.cx, tb.cy, b.rect) and (
-                owner_block is None or (b.w * b.h) < (owner_block.w * owner_block.h)
-            ):
-                owner_block = b
-        # Identify the owning arrow: closest arrow within proximity threshold.
-        owner_arrow_id = None
-        best = TEXT_LABEL_PROXIMITY
-        for a in arrows:
-            for seg in segments(a):
-                d = seg_rect_dist(seg, tb.rect)
-                if d < best:
-                    best = d
-                    owner_arrow_id = a.id
+        owner_block = by_id.get(tb.owner) if tb.role == "block-label" else None
+        if owner_block is None and tb.role != "edge-label":
+            # Smallest block containing the text centroid, for SVGs whose text
+            # carries no explicit owner.
+            for b in blocks:
+                if point_in_rect(tb.cx, tb.cy, b.rect) and (
+                    owner_block is None or (b.w * b.h) < (owner_block.w * owner_block.h)
+                ):
+                    owner_block = b
+        owner_arrow_id = tb.owner if tb.role == "edge-label" else None
+        if owner_arrow_id is None and tb.role != "block-label":
+            best = TEXT_LABEL_PROXIMITY
+            for a in arrows:
+                for seg in segments(a):
+                    d = seg_rect_dist(seg, tb.rect)
+                    if d < best:
+                        best = d
+                        owner_arrow_id = a.id
 
         for b in blocks:
             if owner_block is not None and b.id == owner_block.id:
@@ -947,15 +917,18 @@ def check_bitwidth_labels(arrows, texts):
     violations = []
     arrow_owned_texts = {a.id: [] for a in arrows}
     for tb in texts:
-        owner_id = None
-        best = TEXT_LABEL_PROXIMITY
-        for a in arrows:
-            for seg in segments(a):
-                d = seg_rect_dist(seg, tb.rect)
-                if d < best:
-                    best = d
-                    owner_id = a.id
-        if owner_id is not None:
+        if tb.role == "block-label":
+            continue
+        owner_id = tb.owner if tb.role == "edge-label" else None
+        if owner_id is None:
+            best = TEXT_LABEL_PROXIMITY
+            for a in arrows:
+                for seg in segments(a):
+                    d = seg_rect_dist(seg, tb.rect)
+                    if d < best:
+                        best = d
+                        owner_id = a.id
+        if owner_id in arrow_owned_texts:
             arrow_owned_texts[owner_id].append(tb.text)
     for a in arrows:
         if path_length(a) < BITWIDTH_MIN_ARROW_LEN:
@@ -1018,6 +991,72 @@ def check_stub_arrows(arrows, markers):
                 f"{marker_px * STUB_RATIO:.0f}px."
             )
     return violations
+
+
+def check_arrow_crossings(arrows):
+    """Report wires that cross each other.
+
+    Reported as a warning, not a violation: some topologies are genuinely
+    non-planar and no router can draw them without a crossing. The router
+    prices crossings heavily, so a crossing here means either the layout left
+    it no channel or the diagram really needs one - both worth seeing, neither
+    worth failing the run over.
+    """
+    warnings = []
+    seen = set()
+    for i, a in enumerate(arrows):
+        if "legend" in a.id.lower():
+            continue
+        for b in arrows[i + 1:]:
+            if "legend" in b.id.lower():
+                continue
+            if (a.id, b.id) in seen:
+                continue
+            for s1 in segments(a):
+                for s2 in segments(b):
+                    pt = segments_cross(s1, s2)
+                    if pt is None:
+                        continue
+                    seen.add((a.id, b.id))
+                    warnings.append(
+                        f"ARROW_CROSSING: arrows '{a.id}' and '{b.id}' cross "
+                        f"at ({pt[0]:.0f},{pt[1]:.0f}). Reorder the blocks so "
+                        f"the two wires run in different channels, or accept "
+                        f"the crossing if the topology requires it."
+                    )
+                    break
+                if (a.id, b.id) in seen:
+                    break
+    return warnings
+
+
+def check_isolated_blocks(blocks, arrows):
+    """Report blocks no wire touches.
+
+    A block drawn with no connection reads as "this is not on the bus", which
+    is a claim about the design. Usually it means an edge was dropped while
+    fighting the layout, so it is worth surfacing - as a warning, since a
+    legitimately standalone block (a PLL, a pad ring) does exist.
+    """
+    warnings = []
+    for b in blocks:
+        touched = False
+        for a in arrows:
+            if "legend" in a.id.lower():
+                continue
+            for pt in (a.points[0], a.points[-1]):
+                if endpoint_on_rect(pt, b.rect, tol=EDGE_TOLERANCE + CLEARANCE_SLACK):
+                    touched = True
+                    break
+            if touched:
+                break
+        if not touched:
+            warnings.append(
+                f"ISOLATED: block '{b.label}' has no edge attached. Either "
+                f"connect it or drop it - an unconnected block claims the "
+                f"design does not connect it."
+            )
+    return warnings
 
 
 def check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h):
@@ -1083,17 +1122,29 @@ def main():
     violations += check_unnecessary_loops(blocks, arrows, texts)
     violations += check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h)
 
+    # Warnings describe output that is legal but probably not what was meant.
+    # They never set the exit code: a non-planar topology cannot be drawn
+    # without a crossing, and failing the run for one would push the caller
+    # into hand-editing the SVG, which is exactly what this skill forbids.
+    warnings = []
+    warnings += check_arrow_crossings(arrows)
+    warnings += check_isolated_blocks(blocks, arrows)
+
     summary = (
         f"{len(blocks)} blocks, {len(arrows)} arrows, "
         f"{len(markers)} markers, {len(texts)} texts"
     )
-    if not violations:
+    if violations:
+        print(f"FAIL: {summary}, {len(violations)} violations")
+        for i, v in enumerate(violations, 1):
+            print(f"  {i}. {v}")
+    else:
         print(f"PASS: {summary}, 0 violations")
-        sys.exit(0)
-    print(f"FAIL: {summary}, {len(violations)} violations")
-    for i, v in enumerate(violations, 1):
-        print(f"  {i}. {v}")
-    sys.exit(1)
+    if warnings:
+        print(f"  {len(warnings)} warning(s) - legal output, but check them:")
+        for i, w in enumerate(warnings, 1):
+            print(f"    W{i}. {w}")
+    sys.exit(1 if violations else 0)
 
 
 if __name__ == "__main__":

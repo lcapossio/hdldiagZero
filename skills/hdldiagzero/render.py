@@ -11,77 +11,48 @@ The model emits a small JSON spec; this script handles all the SVG geometry.
 That separation is the whole point: the model's intuition is bad at routing
 coordinates, so we deny it the chance.
 
-JSON schema:
+The full schema lives in references/schema.md - that file, not this docstring,
+is the contract. A sketch of the required shape:
+
 {
-  "title":  "<diagram title>",          # optional
-  "top":    "<top module name>",        # optional, just for the title bar
-  "grid": {                             # optional - all keys defaulted
-    "cell_w":   220,
-    "cell_h":   90,
-    "gutter_x": 120,
-    "gutter_y": 60,
-    "margin":   30
-  },
-  "domains": {                          # required
-    "<name>": {"freq_mhz": <n>, "color": "<#rrggbb>"}
-  },
-  "blocks": [                           # required
-    {"id": "<id>", "label": "<text>", "domain": "<domain>",
-     "row": <int>, "col": <int>}
-  ],
-  "edges": [                            # required
-    {"from": "<id>", "to": "<id>",
-     "kind": "axi-mm" | "axi-stream" | "generic",
-     "width": <int> | "<string>"}
-  ]
+  "title":   "<diagram title>",         # optional
+  "grid":    {...},                     # optional; see gridmodel.DEFAULT_GRID
+  "domains": {"<name>": {"freq_mhz": <n>, "color": "#rrggbb"}},   # required
+  "blocks":  [{"id": ..., "label": ..., "domain": ..., "row": n, "col": n}],
+  "edges":   [{"from": ..., "to": ..., "kind": ..., "width": ...}]
 }
 
-Block placement: explicit (row, col). Edge routing: single-bend Manhattan with
-the bend in the gutter between source and target columns/rows. Endpoints on
-each block side are distributed evenly along the edge so two arrows never meet
-at the same point.
+Block placement is explicit (row, col) and belongs to the author. Wire routing
+belongs to routing.py, which searches the free channels between blocks, so a
+route never passes through a block and the author never writes a coordinate.
+Ports are distributed along each block side in neighbour order, so wires do
+not cross on the way out of a block.
 """
 
+import argparse
 import itertools
 import json
 import math
+import re
 import sys
 
-DEFAULT_GRID = {"cell_w": 220, "cell_h": 90, "gutter_x": 120, "gutter_y": 70, "margin": 36}
+import validate_spec
+from geometry import (
+    rect_overlap_area,
+    seg_rect_clip,
+    text_rect_from_baseline,
+    text_width,
+)
+from gridmodel import (
+    _side_axis_key,
+    block_label_lines,
+    block_rect,
+    grid_of,
+)
+from routing import Lattice, route_all_edges
 
 FONT_STACK = ("ui-sans-serif, system-ui, -apple-system, 'Segoe UI', "
               "Roboto, 'Helvetica Neue', Arial, sans-serif")
-
-# Per-glyph advance widths (1/1000 em) for the sans stack above, from the Adobe
-# Helvetica AFM metrics (Arial is metrically near-identical). Edge-label width
-# drives collision-aware label placement, so summing real advances beats a flat
-# monospace ratio - a fixed factor over-reserves space for narrow labels and
-# under-reserves for wide ones. validate.py carries the same table so its text
-# checks measure labels exactly as they were placed.
-GLYPH_ADVANCE = {
-    " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667,
-    "'": 191, "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333,
-    ".": 278, "/": 278, "0": 556, "1": 556, "2": 556, "3": 556, "4": 556,
-    "5": 556, "6": 556, "7": 556, "8": 556, "9": 556, ":": 278, ";": 278,
-    "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015, "A": 667, "B": 667,
-    "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722, "I": 278,
-    "J": 500, "K": 667, "L": 556, "M": 833, "N": 722, "O": 778, "P": 667,
-    "Q": 778, "R": 722, "S": 667, "T": 611, "U": 722, "V": 667, "W": 944,
-    "X": 667, "Y": 667, "Z": 611, "[": 278, "\\": 278, "]": 278, "^": 469,
-    "_": 556, "`": 333, "a": 556, "b": 556, "c": 500, "d": 556, "e": 556,
-    "f": 278, "g": 556, "h": 556, "i": 222, "j": 222, "k": 500, "l": 222,
-    "m": 833, "n": 556, "o": 556, "p": 556, "q": 556, "r": 333, "s": 500,
-    "t": 278, "u": 556, "v": 500, "w": 722, "x": 500, "y": 500, "z": 500,
-    "{": 334, "|": 260, "}": 334, "~": 584,
-}
-GLYPH_ADVANCE_DEFAULT = 556  # unknown / non-ASCII glyph: a typical lowercase advance
-
-
-def text_width(s, font_size):
-    """Rendered advance width of *s* at *font_size* px, via proportional metrics."""
-    ems = sum(GLYPH_ADVANCE.get(ch, GLYPH_ADVANCE_DEFAULT) for ch in s)
-    return ems / 1000.0 * font_size
-
 
 BLOCK_RX    = 8
 CDC_DASH    = "6,3"
@@ -111,8 +82,8 @@ LEGEND_SWATCH_H    = 14
 LEGEND_ARROW_W     = 42
 
 # Two themes. Switch via spec["theme"] = "dark" or --theme dark on the CLI.
-# Dark theme uses a deep-navy canvas with brightened accent colors for arrows
-# and labels so they read against the background.
+# Dark theme uses a black canvas with brightened accent colors for arrows and
+# labels so they read against the background.
 THEMES = {
     "light": {
         "ink":          "#1f2937",   # primary text/stroke
@@ -200,12 +171,6 @@ def theme_of(spec, override=None):
     return name, THEMES[name]
 
 
-def grid_of(spec):
-    g = dict(DEFAULT_GRID)
-    g.update(spec.get("grid", {}))
-    return g
-
-
 def legend_mode_of(spec):
     mode = spec.get("legend", "right")
     if mode is False or mode == "none":
@@ -213,14 +178,6 @@ def legend_mode_of(spec):
     if mode == "compact":
         return "compact"
     return "right"
-
-
-def block_rect(g, b):
-    x = g["margin"] + b["col"] * (g["cell_w"] + g["gutter_x"])
-    y = g["margin"] + b["row"] * (g["cell_h"] + g["gutter_y"])
-    w = b.get("w", g["cell_w"])
-    h = b.get("h", g["cell_h"])
-    return x, y, w, h
 
 
 def side_facing_canvas(block):
@@ -237,35 +194,60 @@ def side_facing_canvas(block):
     return None
 
 
-def determine_sides(a, b):
-    """Pick which side the edge exits A and enters B based on grid position."""
-    a_side = side_facing_canvas(a) if a.get("external") else None
-    b_side = side_facing_canvas(b) if b.get("external") else None
-    if a_side and b_side:
-        return a_side, b_side
-    if a_side:
-        return a_side, {
-            "right": "left",
-            "left": "right",
-            "top": "bottom",
-            "bottom": "top",
-        }[a_side]
-    if b_side:
-        return {
-            "right": "left",
-            "left": "right",
-            "top": "bottom",
-            "bottom": "top",
-        }[b_side], b_side
-    if b["col"] > a["col"]:
-        return "right", "left"
-    if b["col"] < a["col"]:
-        return "left", "right"
-    if b["row"] > a["row"]:
-        return "bottom", "top"
-    if b["row"] < a["row"]:
-        return "top", "bottom"
-    raise ValueError(f"edge between co-located blocks {a['id']} and {b['id']}")
+def determine_sides(a, b, g=None, edge=None):
+    """Pick which side the edge exits A and enters B.
+
+    Priority: the edge's own `from_side` / `to_side` hint, then an external
+    block's inward-facing side, then geometry - the dominant centre-to-centre
+    delta wins, so a block two columns over but one row down leaves
+    horizontally while one directly below leaves vertically. Comparing real
+    centres (not just `col`) keeps `w`/`h` and quarter-step placement honest.
+
+    The hints exist because steering one wire used to mean moving a whole
+    block, which perturbs every other wire attached to it. They name a face,
+    not a coordinate: the router still finds the path."""
+    e = edge or {}
+    hint_from = e.get("from_side")
+    hint_to = e.get("to_side")
+    opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
+    if hint_from and hint_to:
+        return hint_from, hint_to
+
+    # Geometry, used for whichever end nothing pins down.
+    if g is not None:
+        ax, ay, aw, ah = block_rect(g, a)
+        bx, by, bw, bh = block_rect(g, b)
+        dx = (bx + bw / 2) - (ax + aw / 2)
+        dy = (by + bh / 2) - (ay + ah / 2)
+    else:
+        dx = b["col"] - a["col"]
+        dy = b["row"] - a["row"]
+    if abs(dx) < 1e-6 and abs(dy) < 1e-6:
+        raise ValueError(f"edge between co-located blocks {a['id']} and {b['id']}")
+    if abs(dx) >= abs(dy):
+        geo_from, geo_to = ("right", "left") if dx > 0 else ("left", "right")
+    else:
+        geo_from, geo_to = ("bottom", "top") if dy > 0 else ("top", "bottom")
+
+    ext_from = side_facing_canvas(a) if a.get("external") else None
+    ext_to = side_facing_canvas(b) if b.get("external") else None
+
+    # A hint pins its own end only. Opposing the other end off a single hint
+    # would force a face geometry disagrees with, which routes the wire into
+    # the far side of its target and enters it tangentially. An external
+    # block still implies its counterpart: its port faces inward by
+    # definition, so the block across from it faces back.
+    if hint_from:
+        return hint_from, (hint_to or ext_to or geo_to)
+    if hint_to:
+        return (ext_from or geo_from), hint_to
+    if ext_from and ext_to:
+        return ext_from, ext_to
+    if ext_from:
+        return ext_from, opposite[ext_from]
+    if ext_to:
+        return opposite[ext_to], ext_to
+    return geo_from, geo_to
 
 
 def side_endpoint(g, block, side, idx, total):
@@ -383,19 +365,20 @@ def path_d(points):
 
 
 def label_anchor(points, label_cfg=None):
-    """Anchor the label at the path's bend region - that's the gutter between
-    the two endpoint blocks, where there's clear space.
+    """Anchor the label on the path, and report the segment it sits on.
 
     `label_cfg` (optional) supports per-edge overrides:
         segment: int  index into the path's segments (0..N-2). Negative wraps.
         t:       0..1 fractional position along that segment.
         dx, dy:  pixel offsets added to the chosen anchor.
 
-    Without `segment`/`t`, prefer the longest available segment so larger
-    labels stay clear of adjacent block bodies."""
+    Without `segment`/`t` the longest segment wins, so larger labels get the
+    most clear space. The chosen segment is returned as well: clamping a label
+    to the straight run it labels is the only way to keep it on its own wire
+    once routes have more than one bend."""
     cfg = label_cfg or {}
+    segs = list(itertools.pairwise(points))
     if "segment" in cfg or "t" in cfg:
-        segs = list(itertools.pairwise(points))
         n_segs = len(segs)
         seg_idx = int(cfg.get("segment", 0))
         if seg_idx < 0:
@@ -407,7 +390,7 @@ def label_anchor(points, label_cfg=None):
         y = a[1] + (b[1] - a[1]) * t
     else:
         best = (0, points[0], points[-1])
-        for a, b in itertools.pairwise(points):
+        for a, b in segs:
             length = abs(a[0] - b[0]) + abs(a[1] - b[1])
             if length > best[0]:
                 best = (length, a, b)
@@ -417,197 +400,170 @@ def label_anchor(points, label_cfg=None):
     orient = "h" if abs(a[0] - b[0]) >= abs(a[1] - b[1]) else "v"
     x += float(cfg.get("dx", 0))
     y += float(cfg.get("dy", 0))
-    return x, y, orient
+    return x, y, orient, (a, b)
+
+
+def label_cfg_of(e):
+    """Per-edge label placement overrides, or None.
+
+    A string `label` is text, not placement, so it never reaches the anchor.
+    """
+    cfg = e.get("label")
+    return cfg if isinstance(cfg, dict) else None
 
 
 def edge_label(e):
+    """The text drawn on an edge.
+
+    A string `label` wins outright - it is what an author reaches for first,
+    and silently ignoring it (or rejecting the spec) is the single most likely
+    first-attempt failure. Otherwise the kind prefix is prepended to `width`,
+    except when the author already wrote the prefix themselves: "AXI-MM 64b"
+    used to render as "AXI-MM AXI-MM 64b".
+    """
+    explicit = e.get("label")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
     kind = e.get("kind", "generic")
     prefix = KIND_PREFIXES.get(kind, "")
     width = e.get("width", "")
-    if isinstance(width, int):
+    if isinstance(width, bool):
+        width = ""
+    elif isinstance(width, int):
         width = f"{width}b"
+    width = str(width).strip()
     if prefix and width:
+        if width.upper().startswith(prefix.upper()):
+            return width
         return f"{prefix} {width}"
-    return prefix or str(width) or ""
+    return prefix or width or ""
 
 
-def edge_label_position(mx, my, orient, text_w, text_h):
-    """Place edge labels near their segment without putting the wire through text."""
-    label_gap = 8
-    if orient == "h":
-        return mx, my - text_h * 0.15 - label_gap
-    return mx + text_w / 2 + label_gap, my + text_h * 0.35
+def edge_label_candidates(host_seg, orient, text_w, text_h):
+    """Baseline positions to try for one edge label, best-first.
+
+    Offering only "just above" and "just below" the segment midpoint - which is
+    all this used to do - leaves a label nowhere to go when the midpoint is
+    crowded, so it lands on a block or another wire and the validator blames
+    the route. Sliding along the run it labels gives placement somewhere to go
+    without ever leaving the wire it belongs to.
+    """
+    (x1, y1), (x2, y2) = host_seg
+    gap = 8
+    out = []
+    for t in (0.5, 0.35, 0.65, 0.2, 0.8):
+        mx = x1 + (x2 - x1) * t
+        my = y1 + (y2 - y1) * t
+        if orient == "h":
+            out.append((mx, my - text_h * 0.15 - gap))
+            out.append((mx, my + text_h * 0.85 + gap))
+        else:
+            out.append((mx + text_w / 2 + gap, my + text_h * 0.35))
+            out.append((mx - text_w / 2 - gap, my + text_h * 0.35))
+    return out
 
 
-def edge_label_candidates(mx, my, orient, text_w, text_h):
-    label_gap = 8
-    if orient == "h":
-        return [
-            (mx, my - text_h * 0.15 - label_gap),
-            (mx, my + text_h * 0.85 + label_gap),
-        ]
-    return [
-        (mx + text_w / 2 + label_gap, my + text_h * 0.35),
-        (mx - text_w / 2 - label_gap, my + text_h * 0.35),
-    ]
+def choose_edge_label_position(host_seg, orient, text_w, text_h,
+                               block_rects, all_segments, own_segments,
+                               placed_rects, min_x=0.0, min_y=0.0):
+    """Pick the clearest spot for one edge label.
 
-
-def text_rect_from_baseline(lx, ly, text_w, text_h):
-    return (
-        lx - text_w / 2,
-        ly - text_h * 0.85,
-        lx + text_w / 2,
-        ly + text_h * 0.15,
-    )
-
-
-def rect_overlap_area(r1, r2):
-    x1a, y1a, x2a, y2a = r1
-    x1b, y1b, x2b, y2b = r2
-    return max(0.0, min(x2a, x2b) - max(x1a, x1b)) * max(
-        0.0, min(y2a, y2b) - max(y1a, y1b)
-    )
-
-
-def seg_rect_clip(seg, rect):
-    (x1, y1), (x2, y2) = seg
-    rx1, ry1, rx2, ry2 = rect
-    if abs(y1 - y2) < 1e-6:
-        y = y1
-        return ry1 <= y <= ry2 and max(x1, x2) >= rx1 and min(x1, x2) <= rx2
-    if abs(x1 - x2) < 1e-6:
-        x = x1
-        return rx1 <= x <= rx2 and max(y1, y2) >= ry1 and min(y1, y2) <= ry2
-    return False
-
-
-def choose_edge_label_position(mx, my, orient, text_w, text_h, block_rects, all_segments):
+    Scored against blocks, every wire except this edge's own, and the labels
+    already placed - labels are placed one at a time so each sees the ones
+    before it, which is what stops two of them landing on the same corner.
+    """
     best = None
-    for idx, (lx, ly) in enumerate(edge_label_candidates(mx, my, orient, text_w, text_h)):
+    own = {id(seg) for seg in own_segments}
+    for idx, (lx, ly) in enumerate(
+        edge_label_candidates(host_seg, orient, text_w, text_h)
+    ):
         rect = text_rect_from_baseline(lx, ly, text_w, text_h)
         block_penalty = sum(rect_overlap_area(rect, b) for b in block_rects)
-        wire_penalty = sum(1 for seg in all_segments if seg_rect_clip(seg, rect))
-        # Prefer the first candidate (above/right) when geometry is equally clear.
-        score = (block_penalty, wire_penalty, idx)
+        wire_penalty = sum(
+            1 for seg in all_segments
+            if id(seg) not in own and seg_rect_clip(seg, rect)
+        )
+        label_penalty = sum(rect_overlap_area(rect, r) for r in placed_rects)
+        # The canvas can grow right and down but not up or left, so a label
+        # placed above the title bar is simply clipped. Rank those last rather
+        # than emitting one and letting CANVAS_BOUNDS report it.
+        clipped = rect[0] < min_x or rect[1] < min_y
+        score = (clipped, block_penalty, wire_penalty, label_penalty, idx)
         if best is None or score < best[0]:
             best = (score, lx, ly)
     return best[1], best[2]
 
 
-def block_label_lines(b):
-    if b.get("lines"):
-        return [str(line) for line in b["lines"]]
-    label = b.get("label", b["id"])
-    sublabel = b.get("sublabel")
-    return [label, sublabel] if sublabel else [label]
-
-
 def route_all(spec, blocks_by_id, g):
-    """Decide endpoints + lane offsets for every edge.
+    """Assign each edge a side and a port position on both of its blocks.
 
-    Distributes endpoints along block sides so two arrows never meet at the
-    same point on a block. Then groups edges into routing channels (the gutter
-    between two columns or rows) and assigns each edge a lane offset within
-    its channel, so parallel verticals/horizontals from different edges don't
-    collapse onto the same line."""
-    horiz_pair = {("right", "left"), ("left", "right")}
-    vert_pair = {("top", "bottom"), ("bottom", "top")}
+    Ports on one side are ordered by where the *other* block actually sits, so
+    the wire leaving toward the topmost neighbour leaves from the topmost port.
+    Ordering by neighbour id instead (which is what this used to do) made
+    wires cross each other on the way out of any block with a fan-out.
 
-    side_counts = {}
+    Edges carrying explicit `route.points` are skipped entirely: they do not
+    occupy a port, because they never use one. Counting them shifted every
+    other port on the block and produced visible jogs on wires that had nothing
+    to do with the hand-routed edge."""
+    auto_edges = [
+        i for i, e in enumerate(spec["edges"])
+        if not (e.get("route") or {}).get("points")
+    ]
+
     side_slots = {}
-    edge_sides = []
-    for i, e in enumerate(spec["edges"]):
+    edge_sides = {}
+    for i in auto_edges:
+        e = spec["edges"][i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
-        fs, ts = determine_sides(a, b)
-        side_counts[(a["id"], fs)] = side_counts.get((a["id"], fs), 0) + 1
-        side_counts[(b["id"], ts)] = side_counts.get((b["id"], ts), 0) + 1
-        side_slots.setdefault((a["id"], fs), []).append((b["id"], e["from"], e["to"], i))
-        side_slots.setdefault((b["id"], ts), []).append((a["id"], e["from"], e["to"], i))
-        edge_sides.append((fs, ts))
+        fs, ts = determine_sides(a, b, g, e)
+        edge_sides[i] = (fs, ts)
+        side_slots.setdefault((a["id"], fs), []).append(
+            (_side_axis_key(g, b, fs), e["from"], e["to"], i)
+        )
+        side_slots.setdefault((b["id"], ts), []).append(
+            (_side_axis_key(g, a, ts), e["from"], e["to"], i)
+        )
+
+    side_counts = {key: len(slots) for key, slots in side_slots.items()}
     side_slot_index = {}
     for key, slots in side_slots.items():
         for pos, slot in enumerate(sorted(slots)):
             side_slot_index[(key, slot[3])] = pos
 
-    # Pass 1: assign endpoints (so we know each edge's actual y / x range).
-    edge_endpoints = []
-    for i, (e, (fs, ts)) in enumerate(zip(spec["edges"], edge_sides)):
+    routed = []
+    for i, e in enumerate(spec["edges"]):
+        if i not in edge_sides:
+            # Hand-routed: sides are still needed for reporting, but no port.
+            a = blocks_by_id[e["from"]]
+            b = blocks_by_id[e["to"]]
+            fs, ts = determine_sides(a, b, g, e)
+            routed.append((e, None, None, fs, ts))
+            continue
+        fs, ts = edge_sides[i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
         ia = side_slot_index[((a["id"], fs), i)]
         ib = side_slot_index[((b["id"], ts), i)]
         from_pt = side_endpoint(g, a, fs, ia, side_counts[(a["id"], fs)])
         to_pt = side_endpoint(g, b, ts, ib, side_counts[(b["id"], ts)])
-        edge_endpoints.append((from_pt, to_pt))
-
-    # Pass 2: group edges by routing channel and compute lane offsets via
-    # interval-graph coloring. Two edges in the same channel only conflict if
-    # their vertical (or horizontal) spans actually come close to each other -
-    # edges at row 0 and row 4 in the same column gutter don't overlap and
-    # should share a lane (offset 0).
-    PADDING = 60                # edges within this many px count as overlapping
-    LABEL_MARGIN = 40           # keep bends this far from block edges so labels
-                                # never invade adjacent blocks
-    h_channel = {}
-    v_channel = {}
-    for i, (e, (fs, ts)) in enumerate(zip(spec["edges"], edge_sides)):
-        a = blocks_by_id[e["from"]]
-        b = blocks_by_id[e["to"]]
-        fx, fy = edge_endpoints[i][0]
-        tx, ty = edge_endpoints[i][1]
-        if (fs, ts) in horiz_pair:
-            key = tuple(sorted((a["col"], b["col"])))
-            h_channel.setdefault(key, []).append(
-                (i, min(fy, ty), max(fy, ty), e["from"], e["to"])
-            )
-        elif (fs, ts) in vert_pair:
-            key = tuple(sorted((a["row"], b["row"])))
-            v_channel.setdefault(key, []).append(
-                (i, min(fx, tx), max(fx, tx), e["from"], e["to"])
-            )
-
-    lane_offsets = {}
-
-    def color_intervals(intervals):
-        """Greedy interval-graph coloring with a PADDING gap. Returns
-        (lane_of_idx, n_lanes_used)."""
-        sorted_ivs = sorted(intervals, key=lambda x: (x[1], x[2], x[3], x[4]))
-        lane_end = []
-        lane_of = {}
-        for idx, lo, hi, _src, _dst in sorted_ivs:
-            assigned = -1
-            for li, end in enumerate(lane_end):
-                if end + PADDING <= lo:
-                    lane_end[li] = hi
-                    assigned = li
-                    break
-            if assigned == -1:
-                assigned = len(lane_end)
-                lane_end.append(hi)
-            lane_of[idx] = assigned
-        return lane_of, len(lane_end)
-
-    def assign_lanes(channel_dict, gutter):
-        for intervals in channel_dict.values():
-            lane_of, n_lanes = color_intervals(intervals)
-            if n_lanes <= 1:
-                for idx in lane_of:
-                    lane_offsets[idx] = 0
-                continue
-            max_offset = max(0.0, gutter / 2 - LABEL_MARGIN)
-            spacing = (2 * max_offset) / (n_lanes - 1)
-            for idx, lane in lane_of.items():
-                lane_offsets[idx] = -max_offset + lane * spacing
-
-    assign_lanes(h_channel, g["gutter_x"])
-    assign_lanes(v_channel, g["gutter_y"])
-
-    routed = []
-    for i, (e, (fs, ts)) in enumerate(zip(spec["edges"], edge_sides)):
-        from_pt, to_pt = edge_endpoints[i]
-        routed.append((e, from_pt, to_pt, fs, ts, lane_offsets.get(i, 0)))
+        routed.append((e, from_pt, to_pt, fs, ts))
     return routed
+
+
+_ID_SAFE = re.compile(r"[^A-Za-z0-9_.:-]")
+
+
+def svg_id(s):
+    """Make an SVG id reference-safe without changing its shape.
+
+    Spec ids are free-form strings, but `url(#...)` references break on spaces
+    and slashes, so a block called "DMA / SG" silently lost its gradient fill.
+    Only the offending characters change; the `edge_<from>_to_<to>` and
+    `grad-<id>` shapes callers rely on are preserved.
+    """
+    return _ID_SAFE.sub("_", str(s))
 
 
 def esc(s):
@@ -642,12 +598,11 @@ def region_rect(info, g, content_y0, grid_w, canvas_w, canvas_h, span_canvas_w):
 def append_region(out, rid, rect, label, fill, border, opacity):
     x1, y1, x2, y2 = rect
     out.append(
-        f'  <rect id="{esc(rid)}" '
-        f'x="{x1:.0f}" y="{y1:.0f}" '
+        f'  <rect id="{esc(rid)}" x="{x1:.0f}" y="{y1:.0f}" '
         f'width="{x2 - x1:.0f}" height="{y2 - y1:.0f}" '
         f'fill="{fill}" fill-opacity="{opacity}" '
         f'stroke="{border}" stroke-width="1" '
-        f'stroke-dasharray="{LANE_DASH}" rx="4"/>'
+        f'stroke-dasharray="{LANE_DASH}" rx="4" data-role="region"/>'
     )
     if label:
         out.append(
@@ -757,6 +712,17 @@ def render(spec_path, out_path, theme_override=None):
 
     routed = route_all(spec, blocks_by_id, g)
 
+    # Two edges may legitimately connect the same pair (a request bus and its
+    # response bus), so ids are disambiguated here rather than forbidden in
+    # the spec.
+    edge_ids = []
+    seen_eids = {}
+    for e in spec["edges"]:
+        base = svg_id(f"edge_{e['from']}_to_{e['to']}")
+        n = seen_eids.get(base, 0)
+        seen_eids[base] = n + 1
+        edge_ids.append(base if n == 0 else f"{base}-{n + 1}")
+
     # Pre-compute every drawn primitive's geometry so the canvas can be sized to
     # enclose it. Blocks, edge paths, edge labels, and group boxes can all
     # extend past the bare grid - most commonly an edge label placed in the
@@ -768,52 +734,96 @@ def render(spec_path, out_path, theme_override=None):
         x, y, w, h = block_rect(g, b)
         block_rects.append((x, y + content_y0, x + w, y + content_y0 + h))
 
+    # Route in pre-title coordinates; the title offset is applied after.
+    raw_rects = [block_rect(g, b) for b in blocks]
+    raw_rects = [(x, y, x + w, y + h) for x, y, w, h in raw_rects]
+    block_index = {b["id"]: i for i, b in enumerate(blocks)}
+    lattice = Lattice(
+        raw_rects,
+        (0, 0, grid_w, grid_h - title_h),
+    )
+
+    requests = []
+    request_edge = []
+    for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
+        route_cfg = e.get("route") or {}
+        if route_cfg.get("points") or route_cfg.get("mode") == "direct":
+            continue
+        requests.append({
+            "from_pt": from_pt, "to_pt": to_pt,
+            "from_side": fs, "to_side": ts,
+            "from_rect": raw_rects[block_index[e["from"]]],
+            "to_rect": raw_rects[block_index[e["to"]]],
+            "from_idx": block_index[e["from"]],
+            "to_idx": block_index[e["to"]],
+        })
+        request_edge.append(idx)
+    searched = route_all_edges(lattice, requests)
+    searched_by_edge = dict(zip(request_edge, searched))
+
+    unroutable = []
     rendered_edges = []
-    for e, from_pt, to_pt, fs, ts, lane_offset in routed:
+    for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
         kind = e.get("kind", "generic")
         attrs = kind_attrs.get(kind, kind_attrs["generic"])
         route_cfg = e.get("route") or {}
         explicit_points = route_cfg.get("points")
-        route_mode = route_cfg.get("mode", "auto")
         if explicit_points:
             # Explicit waypoints are final SVG coordinates: the title-bar offset
             # is already baked in, so do NOT re-apply content_y0.
             pts = [(float(p[0]), float(p[1])) for p in explicit_points]
+            from_pt = pts[0]
+            to_pt = pts[-1]
         else:
-            # `direct` = Manhattan with no lane offset. Never a diagonal.
-            eff_lane = 0 if route_mode == "direct" else lane_offset
-            pts = manhattan(g, from_pt, to_pt, fs, ts, eff_lane)
+            pts = searched_by_edge.get(idx)
+            if pts is None:
+                # `direct` asks for the plain single-bend route, and an edge the
+                # search could not place still has to be drawn - a diagram with
+                # one awkward wire is more useful than a traceback.
+                if route_cfg.get("mode") != "direct":
+                    unroutable.append(f"{e['from']} -> {e['to']}")
+                pts = manhattan(g, from_pt, to_pt, fs, ts)
             pts = [(p[0], p[1] + content_y0) for p in pts]
-        rendered_edges.append((e, from_pt, to_pt, attrs, pts))
+        rendered_edges.append((e, from_pt, to_pt, attrs, pts, edge_ids[idx]))
+
+    if unroutable:
+        print(
+            "warning: no clear channel for "
+            + ", ".join(unroutable)
+            + " - fell back to a direct route. Widen `grid.gutter_x` / "
+            "`gutter_y`, or move the blocks apart.",
+            file=sys.stderr,
+        )
 
     all_segments = [
         (a, b)
-        for _, _, _, _, pts in rendered_edges
+        for *_, pts, _ in rendered_edges
         for a, b in itertools.pairwise(pts)
     ]
 
     label_infos = []
-    for e, from_pt, to_pt, attrs, pts in rendered_edges:
+    placed_label_rects = []
+    for e, from_pt, to_pt, attrs, pts, eid in rendered_edges:
         label = edge_label(e)
         if not label:
             continue
-        mx, my, orient = label_anchor(pts, e.get("label"))
+        mx, my, orient, host_seg = label_anchor(pts, label_cfg_of(e))
         font = 15
         text_w = max(text_width(label, font), font * 0.6)
         text_h = font
-        lx, ly = choose_edge_label_position(
-            mx, my, orient, text_w, text_h, block_rects, all_segments
-        )
-        # Auto-clamp the label into the endpoints' horizontal span so it stays
-        # over the wire, unless the user placed it explicitly (dx/dy/segment/t).
-        if not e.get("label"):
-            clear_x = text_w / 2 + 6
-            low_x = min(from_pt[0], to_pt[0])
-            high_x = max(from_pt[0], to_pt[0])
-            if high_x - low_x > clear_x * 2:
-                lx = min(max(lx, low_x + clear_x), high_x - clear_x)
+        own_segments = [seg for seg in itertools.pairwise(pts)]
+        if label_cfg_of(e):
+            # Explicit placement wins outright; the author asked for it.
+            lx, ly = edge_label_candidates(host_seg, orient, text_w, text_h)[0]
+            lx, ly = (mx, ly) if orient == "h" else (lx, my)
+        else:
+            lx, ly = choose_edge_label_position(
+                host_seg, orient, text_w, text_h,
+                block_rects, all_segments, own_segments, placed_label_rects,
+                min_x=2.0, min_y=content_y0 + 2.0,
+            )
         rect = text_rect_from_baseline(lx, ly, text_w, text_h)
-        eid = f"edge_{e['from']}_to_{e['to']}"
+        placed_label_rects.append(rect)
         label_infos.append((eid, label, lx, ly, font, rect))
 
     # Group boxes (dashed hierarchy containers) extend past their member blocks
@@ -848,7 +858,7 @@ def render(spec_path, out_path, theme_override=None):
     content_bottom = grid_h - g["margin"]
     bound_boxes = list(block_rects) + list(group_boxes.values())
     bound_boxes += [info[-1] for info in label_infos]
-    for _, _, _, _, pts in rendered_edges:
+    for *_, pts, _ in rendered_edges:
         for px, py in pts:
             content_right = max(content_right, px)
             content_bottom = max(content_bottom, py)
@@ -899,7 +909,7 @@ def render(spec_path, out_path, theme_override=None):
         reverse = cdc_side in ("left", "top")
         first, second = (c, a) if reverse else (a, c)
         x2, y2 = ("0%", "100%") if vertical else ("100%", "0%")
-        out.append(f'    <linearGradient id="grad-{esc(b["id"])}" '
+        out.append(f'    <linearGradient id="grad-{svg_id(b["id"])}" '
                    f'x1="0%" y1="0%" x2="{x2}" y2="{y2}">'
                    f'<stop offset="50%" stop-color="{first}"/>'
                    f'<stop offset="50%" stop-color="{second}"/>'
@@ -965,7 +975,7 @@ def render(spec_path, out_path, theme_override=None):
             f'  <rect id="group_{esc(gid)}" x="{gx1:.0f}" y="{gy1:.0f}" '
             f'width="{gx2 - gx1:.0f}" height="{gy2 - gy1:.0f}" fill="none" '
             f'stroke="{theme["ink_soft"]}" stroke-width="1.2" '
-            f'stroke-dasharray="{GROUP_DASH}" rx="10"/>'
+            f'stroke-dasharray="{GROUP_DASH}" rx="10" data-role="region"/>'
         )
         glabel = groups[gid].get("label") or gid
         out.append(
@@ -989,7 +999,7 @@ def render(spec_path, out_path, theme_override=None):
             border_color = theme["ext_border"]
             text_fill = theme["ext_text"]
         elif b.get("domain_b"):
-            fill = f"url(#grad-{b['id']})"
+            fill = f'url(#grad-{svg_id(b["id"])})'
             border_color = theme["border"]
             color_a = domains.get(b.get("domain", ""), {}).get("color", "#cccccc")
             color_b = domains.get(b["domain_b"], {}).get("color", "#cccccc")
@@ -1002,7 +1012,7 @@ def render(spec_path, out_path, theme_override=None):
         out.append(f'  <rect id="{esc(b["id"])}" x="{x:.0f}" y="{y:.0f}" '
                    f'width="{w}" height="{h}" fill="{fill}" '
                    f'stroke="{border_color}" stroke-width="1.4" '
-                   f'rx="{BLOCK_RX}"{dash_attr}/>')
+                   f'rx="{BLOCK_RX}"{dash_attr} data-role="block"/>')
         cx = x + w / 2
         explicit_lines = b.get("lines")
         if explicit_lines:
@@ -1016,7 +1026,9 @@ def render(spec_path, out_path, theme_override=None):
             start_y = y + h / 2 - total_h / 2 + 5
             for i, line in enumerate(lines):
                 weight = "600" if i == 0 else "500"
-                out.append(f'  <text x="{cx:.0f}" y="{start_y + i * step:.0f}" '
+                out.append(f'  <text data-role="block-label" '
+                           f'data-owner="{esc(b["id"])}" '
+                           f'x="{cx:.0f}" y="{start_y + i * step:.0f}" '
                            f'text-anchor="middle" font-size="{font}" '
                            f'font-weight="{weight}" fill="{text_fill}">'
                            f'{esc(line)}</text>')
@@ -1026,17 +1038,23 @@ def render(spec_path, out_path, theme_override=None):
             if sublabel:
                 cy_main = y + h / 2 - 2
                 cy_sub = y + h / 2 + 14
-                out.append(f'  <text x="{cx:.0f}" y="{cy_main:.0f}" '
+                out.append(f'  <text data-role="block-label" '
+                           f'data-owner="{esc(b["id"])}" '
+                           f'x="{cx:.0f}" y="{cy_main:.0f}" '
                            f'text-anchor="middle" font-size="18" font-weight="600" '
                            f'fill="{text_fill}">{esc(label)}</text>')
-                out.append(f'  <text x="{cx:.0f}" y="{cy_sub:.0f}" '
+                out.append(f'  <text data-role="block-label" '
+                           f'data-owner="{esc(b["id"])}" '
+                           f'x="{cx:.0f}" y="{cy_sub:.0f}" '
                            f'text-anchor="middle" font-size="15" '
                            f'font-style="italic" fill="{text_fill}" '
                            f'opacity="0.85">{esc(sublabel)}</text>')
             else:
                 lines = [label]
                 cy = y + h / 2 + 5
-                out.append(f'  <text x="{cx:.0f}" y="{cy:.0f}" '
+                out.append(f'  <text data-role="block-label" '
+                           f'data-owner="{esc(b["id"])}" '
+                           f'x="{cx:.0f}" y="{cy:.0f}" '
                            f'text-anchor="middle" font-size="18" font-weight="600" '
                            f'fill="{text_fill}">{esc(lines[0])}</text>')
 
@@ -1055,18 +1073,24 @@ def render(spec_path, out_path, theme_override=None):
 
     mask_attr = ' mask="url(#edge-label-clearance)"' if label_infos else ""
 
-    for e, from_pt, to_pt, attrs, pts in rendered_edges:
+    for e, from_pt, to_pt, attrs, pts, eid in rendered_edges:
         d = path_d(pts)
-        eid = f"edge_{e['from']}_to_{e['to']}"
         dash_attr = f' stroke-dasharray="{attrs["dash"]}"' if attrs.get("dash") else ""
+        # `dir: "both"` is how a bus that carries traffic in both directions
+        # gets drawn as one wire instead of two edges fighting for the same
+        # channel - and two edges was the only way to say it before.
+        start_attr = ""
+        if e.get("dir") == "both":
+            start_attr = f' marker-start="url(#{attrs["marker"]}-start)"'
         out.append(f'  <path id="{esc(eid)}" d="{d}" '
                    f'stroke="{attrs["stroke"]}" stroke-width="{attrs["stroke_width"]}" '
-                   f'fill="none" marker-end="url(#{attrs["marker"]})"'
-                   f'{dash_attr}{mask_attr}/>')
+                   f'fill="none" marker-end="url(#{attrs["marker"]})"{start_attr}'
+                   f'{dash_attr}{mask_attr} data-role="edge" '
+                   f'data-from="{esc(e["from"])}" data-to="{esc(e["to"])}"/>')
 
-    for _, label, lx, ly, font, _ in label_infos:
-        anchor = "middle"
-        out.append(f'  <text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" '
+    for eid, label, lx, ly, font, _ in label_infos:
+        out.append(f'  <text data-role="edge-label" data-owner="{esc(eid)}" '
+                   f'x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" '
                    f'font-size="{font}" fill="{theme["ink"]}">{esc(label)}</text>')
 
     if has_legend:
@@ -1076,7 +1100,7 @@ def render(spec_path, out_path, theme_override=None):
             f'  <rect id="legend_card" x="{lx}" y="{ly}" '
             f'width="{LEGEND_W}" height="{legend_h}" '
             f'fill="{theme["legend_bg"]}" stroke="{theme["legend_bord"]}" '
-            f'stroke-width="1" rx="6"/>'
+            f'stroke-width="1" rx="6" data-role="legend"/>'
         )
         cur_y = ly + LEGEND_PAD_INNER
         if domains:
@@ -1154,21 +1178,43 @@ def render(spec_path, out_path, theme_override=None):
 
 
 def main():
-    args = list(sys.argv[1:])
-    theme_override = None
-    if "--theme" in args:
-        i = args.index("--theme")
-        if i + 1 >= len(args):
-            print("--theme requires a value (light or dark)", file=sys.stderr)
-            sys.exit(2)
-        theme_override = args[i + 1]
-        del args[i:i + 2]
-    if len(args) < 2:
-        print("Usage: render.py [--theme light|dark] <spec.json> <output.svg>",
-              file=sys.stderr)
-        sys.exit(2)
-    render(args[0], args[1], theme_override)
+    parser = argparse.ArgumentParser(
+        prog="render.py",
+        description="Render an HDL block-diagram SVG from a JSON architecture spec.",
+    )
+    parser.add_argument("spec", help="input spec (.json)")
+    parser.add_argument("output", help="output diagram (.svg)")
+    parser.add_argument("--theme", choices=("light", "dark"),
+                        help="override the spec's theme")
+    parser.add_argument("--skip-spec-check", action="store_true",
+                        help="render without validating the spec first "
+                             "(not recommended; the checks are cheap)")
+    args = parser.parse_args()
+
+    # Validate before rendering rather than trusting the caller to run three
+    # commands in the right order. A spec missing a required field used to die
+    # in the middle of layout with a bare KeyError traceback.
+    if not args.skip_spec_check:
+        try:
+            with open(args.spec, encoding="utf-8") as f:
+                spec = json.load(f)
+        except FileNotFoundError:
+            print(f"error: no such spec file: {args.spec}", file=sys.stderr)
+            return 2
+        except json.JSONDecodeError as exc:
+            print(f"error: {args.spec} is not valid JSON: {exc}", file=sys.stderr)
+            return 2
+        errors = validate_spec.validate(spec)
+        if errors:
+            print(f"error: {args.spec} has {len(errors)} spec problem(s); "
+                  f"nothing was rendered:", file=sys.stderr)
+            for i, e in enumerate(errors, 1):
+                print(f"  {i}. {e}", file=sys.stderr)
+            return 1
+
+    render(args.spec, args.output, args.theme)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
