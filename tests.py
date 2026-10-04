@@ -1996,11 +1996,51 @@ def test_bidirectional_and_repeated_edges() -> None:
             svg = out.read_text(encoding="utf-8")
             if 'marker-start="url(#ah-solid-start)"' not in svg:
                 FAILURES.append("[bidir] dir:both did not draw a start arrowhead")
+            if 'id="ah-solid-start"' not in svg:
+                FAILURES.append("[bidir] dir:both references an undefined start marker")
+            if 'id="ah-axil-start"' in svg:
+                FAILURES.append("[bidir] start marker emitted for a one-way kind")
             if 'id="edge_cpu_to_mem-2"' not in svg:
                 FAILURES.append("[bidir] repeated pair did not get a suffixed id")
             ids = re.findall(r'\sid="([^"]+)"', svg)
             if len(ids) != len(set(ids)):
                 FAILURES.append("[bidir] duplicate SVG ids emitted")
+
+
+def test_control_edge_kind() -> None:
+    """`control` is a dashed sequencing wire with its own head and legend row."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "fsm", "label": "FSM", "domain": "d", "row": 0, "col": 0},
+                {"id": "dp", "label": "datapath", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [
+                {"from": "fsm", "to": "dp", "kind": "control", "label": "start"},
+            ],
+        }
+        spec_path = tmp / "control.json"
+        out = tmp / "control.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="control-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="control-render")
+        run([PY, VALIDATE, str(out)], label="control-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            edge = re.search(r'<path id="edge_fsm_to_dp"[^>]*>', svg)
+            if not edge:
+                FAILURES.append("[control] edge path missing")
+            else:
+                if 'marker-end="url(#ah-ctl)"' not in edge.group(0):
+                    FAILURES.append("[control] edge does not use the control head")
+                if "stroke-dasharray" not in edge.group(0):
+                    FAILURES.append("[control] control edge is not dashed")
+            if 'id="ah-ctl"' not in svg:
+                FAILURES.append("[control] ah-ctl marker not defined")
+            if "Control / sequencing" not in svg:
+                FAILURES.append("[control] legend row missing")
 
 
 def test_validator_reports_isolated_warning() -> None:
@@ -2253,6 +2293,7 @@ def main() -> int:
     test_spec_validator_rejects_oversized_label()
     test_edge_label_ergonomics()
     test_bidirectional_and_repeated_edges()
+    test_control_edge_kind()
     test_validator_reports_isolated_warning()
     test_renderer_sanitizes_svg_ids()
     test_render_rejects_broken_spec_without_traceback()

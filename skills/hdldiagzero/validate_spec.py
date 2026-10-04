@@ -23,7 +23,9 @@ from pathlib import Path
 from geometry import rects_overlap, text_width
 from gridmodel import block_label_layout, block_rect, grid_of
 
-VALID_KINDS = {"axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "generic"}
+VALID_KINDS = {
+    "axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "control", "generic",
+}
 # Bus widths as engineers actually write them. The old pattern rejected ':',
 # '[', ']' and '.', so the very form validate.py recommends in its own
 # BITWIDTH message - '[31:0]' - was refused by the spec validator, and so were

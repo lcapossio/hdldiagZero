@@ -140,7 +140,7 @@ borders freely and the validator excludes `group_*` rects from its block list.
 |---------|---------------|----------|-------------|
 | `from`  | string        | required | Block id (must exist). |
 | `to`    | string        | required | Block id (must exist). |
-| `kind`  | string        | required | One of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `generic`. |
+| `kind`  | string        | required | One of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, `generic`. |
 | `width` | int \| string | optional | Bit width int (rendered `<n>b`) or short protocol/parameter label. Bus notation is fine: `64`, `"[31:0]"`, `"1.5 Gbps"`, `"x4"`. Long unlabeled arrows fail the BITWIDTH check. |
 | `from_side` | string     | optional | Force which face of the **source** block this wire leaves (`left`, `right`, `top`, `bottom`). Names a face, not a coordinate - the router still finds the path. |
 | `to_side`   | string     | optional | Same for the face of the **target** block it enters. |
@@ -203,6 +203,7 @@ disables the auto-clamp that keeps it centred on that segment.
 | `axi-stream`  | AXI4-Stream data path.                           | Olive, open head.   |
 | `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Teal solid.         |
 | `cdc`         | Signal/bus crossing clock domains in flight.     | Purple dashed.      |
+| `control`     | Sequencing from an FSM/controller to the stages it drives (start, flush, enable). | Amber dashed. |
 | `generic`     | Anything else (RGMII, SPI, custom, discretes).   | Thin grey.          |
 
 Full AXI and AXI4-Lite are separate kinds despite shared port names: pick

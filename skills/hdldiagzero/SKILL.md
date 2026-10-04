@@ -27,7 +27,8 @@ Read references only when needed:
 - Theme: `light`.
 - Depth: top plus direct children.
 - Outputs: `docs/architecture.json` and `docs/architecture.svg` unless the user names paths.
-- Hide clock/reset nets, JTAG/debug/ILA/VIO, vendor primitives, FIFO/BRAM leaves, AXI-Lite leaf-control clutter, and soft-processor internals unless explicitly requested.
+- Hide clock/reset nets, JTAG/debug/ILA/VIO, vendor primitives, FIFO/BRAM leaves, per-register AXI-Lite wiring, and soft-processor internals unless explicitly requested.
+- Keep the control plane. When a controller or frame FSM sequences the datapath, draw its fan-out to the stages it drives as `control` edges; a register block floating beside a pipeline with no wires into it hides what it does.
 - Ask only when multiple plausible tops exist and no project hint resolves them.
 
 ## Workflow
@@ -43,7 +44,7 @@ Read references only when needed:
 
 4. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge.
 
-5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string.
+5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string. Use `control` for sequencing from a controller/FSM to the stages it drives (start, flush, enable, table select), so it reads apart from the data path.
 
 6. Write JSON. Place blocks; the renderer routes the wires. Never write `route.points` - the router searches the free channels between blocks and goes around obstacles on its own, so hand-picked coordinates only make the drawing worse and go stale on the next edit.
 

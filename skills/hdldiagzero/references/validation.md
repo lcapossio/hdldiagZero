@@ -77,7 +77,7 @@ before calling the renderer.
 - Duplicate ordered `(from, to)` pairs are rejected because they would render
   duplicate SVG `id` attributes.
 - `kind` must be one of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`,
-  `cdc`, `generic`.
+  `cdc`, `control`, `generic`.
 - `width` must be an int or a short safe string when present. String labels
   must match `^\d+b?$|^[\w/+\- ]{1,24}$` so they stay readable and cannot be
   abused as arbitrary diagram text.

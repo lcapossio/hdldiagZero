@@ -56,6 +56,7 @@ FONT_STACK = ("ui-sans-serif, system-ui, -apple-system, 'Segoe UI', "
 
 BLOCK_RX    = 8
 CDC_DASH    = "6,3"
+CONTROL_DASH = "5,4"
 EXTERNAL_DASH = "7,4"
 GROUP_DASH  = "6,4"
 GROUP_PAD_X    = 16
@@ -99,6 +100,7 @@ THEMES = {
         "axil":         "#0D47A1",   # AXI-L accent
         "tilelink":     "#00796B",   # TileLink / TL-UL accent
         "cdc":          "#6A1B9A",   # CDC accent
+        "control":      "#B45309",   # control / sequencing accent
         "legend_bg":    "#ffffff",
         "legend_bord":  "#cbd5e1",
     },
@@ -116,6 +118,7 @@ THEMES = {
         "axil":         "#93c5fd",
         "tilelink":     "#5eead4",
         "cdc":          "#d8b4fe",
+        "control":      "#fbbf24",
         "legend_bg":    "#0f172a",
         "legend_bord":  "#475569",
     },
@@ -142,6 +145,7 @@ KIND_PREFIXES = {
     "axi-lite":   "AXI-L",
     "tilelink":   "",
     "cdc":        "CDC",
+    "control":    "",
     "generic":    "",
 }
 
@@ -159,6 +163,8 @@ def kind_attrs_for(theme):
                            "marker": "ah-tilelink", "dash": None},
         "cdc":        {"stroke_width": 1.8, "stroke": theme["cdc"],
                            "marker": "ah-cdc",    "dash": CDC_DASH},
+        "control":    {"stroke_width": 1.6, "stroke": theme["control"],
+                           "marker": "ah-ctl",    "dash": CONTROL_DASH},
         "generic":    {"stroke_width": 1.4, "stroke": theme["ink_soft"],
                            "marker": "ah-thin",   "dash": None},
     }
@@ -881,6 +887,13 @@ def render(spec_path, out_path, theme_override=None):
                f'style="background:{theme["bg"]}">')
 
     out.append('  <defs>')
+    # `dir: "both"` points marker-start at `<id>-start`. Those used to be
+    # referenced but never defined, so the start head silently vanished; they
+    # are emitted only for the markers a bidirectional edge actually uses.
+    start_markers = {
+        kind_attrs.get(e.get("kind", "generic"), kind_attrs["generic"])["marker"]
+        for e in spec["edges"] if e.get("dir") == "both"
+    }
     # Per-kind arrowheads, color-matched to the line stroke so they read as one.
     for marker_id, color in [
         ("ah-solid",  theme["ink"]),
@@ -889,10 +902,16 @@ def render(spec_path, out_path, theme_override=None):
         ("ah-axil",   theme["axil"]),
         ("ah-tilelink", theme["tilelink"]),
         ("ah-cdc",    theme["cdc"]),
+        ("ah-ctl",    theme["control"]),
     ]:
         out.append(f'    <marker id="{marker_id}" markerWidth="9" '
                    f'markerHeight="9" refX="8" refY="3" orient="auto">'
                    f'<path d="M0,0 L0,6 L8,3 z" fill="{color}"/></marker>')
+        if marker_id in start_markers:
+            out.append(f'    <marker id="{marker_id}-start" markerWidth="9" '
+                       f'markerHeight="9" refX="8" refY="3" '
+                       f'orient="auto-start-reverse">'
+                       f'<path d="M0,0 L0,6 L8,3 z" fill="{color}"/></marker>')
     out.append(f'    <marker id="ah-open" markerWidth="9" markerHeight="9" '
                f'refX="8" refY="3" orient="auto">'
                f'<path d="M0.5,0.5 L0.5,5.5 L8,3 z" fill="{theme["bg"]}" '
@@ -1145,6 +1164,7 @@ def render(spec_path, out_path, theme_override=None):
                 "axi-stream": "AXI-Stream",
                 "tilelink":   "TileLink / TL-UL",
                 "cdc":        "CDC traversal (re-clocked)",
+                "control":    "Control / sequencing",
                 "generic":    "Generic / discrete",
             }
             for k in used_kinds:
