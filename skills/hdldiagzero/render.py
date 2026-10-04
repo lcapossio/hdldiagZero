@@ -139,6 +139,33 @@ DEFAULT_DOMAIN_PALETTE = [
 ]
 
 
+# Role (function) palette, per theme: (fill, border). Light fills are pale
+# tints so dark text reads on them; dark fills are deep shades with bright
+# borders so the blocks do not glare on a black canvas.
+ROLE_PALETTE = {
+    "light": [
+        ("#DBEAFE", "#2563EB"),  # blue
+        ("#DCFCE7", "#16A34A"),  # green
+        ("#FEF3C7", "#D97706"),  # amber
+        ("#F3E8FF", "#9333EA"),  # purple
+        ("#FFE4E6", "#E11D48"),  # rose
+        ("#CCFBF1", "#0D9488"),  # teal
+        ("#E0E7FF", "#4F46E5"),  # indigo
+        ("#F1F5F9", "#475569"),  # slate
+    ],
+    "dark": [
+        ("#172554", "#60A5FA"),
+        ("#052E16", "#4ADE80"),
+        ("#451A03", "#FBBF24"),
+        ("#3B0764", "#C084FC"),
+        ("#4C0519", "#FB7185"),
+        ("#042F2E", "#2DD4BF"),
+        ("#1E1B4B", "#818CF8"),
+        ("#1E293B", "#94A3B8"),
+    ],
+}
+
+
 KIND_PREFIXES = {
     "axi-mm":     "AXI-MM",
     "axi-stream": "AXI-S",
@@ -683,6 +710,33 @@ def render(spec_path, out_path, theme_override=None):
         elif not info.get("border"):
             info["border"] = theme["border"]
 
+    # Roles colour by function. Unlike the saturated domain palette, the role
+    # palette is a pale tint with a strong border, and it has a dark variant:
+    # a pale fill on a black canvas glares.
+    roles = spec.get("roles") or {}
+    role_palette = ROLE_PALETTE[theme_name]
+    for i, info in enumerate(roles.values()):
+        fill, border = role_palette[i % len(role_palette)]
+        info.setdefault("color", fill)
+        info.setdefault("border", border)
+    used_roles = []
+    for b in blocks:
+        r = b.get("role")
+        if r in roles and r not in used_roles:
+            used_roles.append(r)
+
+    # A domain whose only blocks are coloured by role paints nothing, so it
+    # stays out of the legend. Specs without roles keep every declared domain.
+    painted = set()
+    for b in blocks:
+        if not b.get("role") and b.get("domain"):
+            painted.add(b["domain"])
+        if b.get("domain_b"):
+            painted.add(b["domain_b"])
+    painted.update(spec.get("lanes") or {})
+    role_only = {b.get("domain") for b in blocks if b.get("role")} - painted
+    legend_domains = {k: v for k, v in domains.items() if k not in role_only}
+
     max_col = max(b["col"] for b in blocks)
     max_row = max(b["row"] for b in blocks)
     title_h = 30 if spec.get("title") else 0
@@ -696,15 +750,18 @@ def render(spec_path, out_path, theme_override=None):
 
     # Legend card lives at the top-right of the canvas, so we reserve a column
     # of width LEGEND_W + 2 * LEGEND_PAD_OUTER on the right side of the grid.
-    has_legend = legend_mode != "none" and (bool(domains) or bool(used_kinds))
+    legend_sections = []
+    if legend_domains:
+        legend_sections.append(len(legend_domains))
+    if used_roles:
+        legend_sections.append(len(used_roles))
+    if used_kinds and legend_mode != "compact":
+        legend_sections.append(len(used_kinds))
+    has_legend = legend_mode != "none" and bool(legend_sections)
     legend_h = 0
     if has_legend:
-        if domains:
-            legend_h += LEGEND_HEADER_H + len(domains) * LEGEND_ROW_H
-        if used_kinds and legend_mode != "compact":
-            if domains:
-                legend_h += LEGEND_SECTION_GAP
-            legend_h += LEGEND_HEADER_H + len(used_kinds) * LEGEND_ROW_H
+        legend_h += sum(LEGEND_HEADER_H + n * LEGEND_ROW_H for n in legend_sections)
+        legend_h += LEGEND_SECTION_GAP * (len(legend_sections) - 1)
         legend_h += LEGEND_PAD_INNER * 2
 
     grid_w = g["margin"] * 2 + (max_col + 1) * g["cell_w"] + max_col * g["gutter_x"]
@@ -1017,6 +1074,11 @@ def render(spec_path, out_path, theme_override=None):
             fill = theme["ext_fill"]
             border_color = theme["ext_border"]
             text_fill = theme["ext_text"]
+        elif b.get("role") in roles:
+            r = roles[b["role"]]
+            fill = r["color"]
+            border_color = r["border"]
+            text_fill = text_color_for(fill)
         elif b.get("domain_b"):
             fill = f'url(#grad-{svg_id(b["id"])})'
             border_color = theme["border"]
@@ -1122,15 +1184,32 @@ def render(spec_path, out_path, theme_override=None):
             f'stroke-width="1" rx="6" data-role="legend"/>'
         )
         cur_y = ly + LEGEND_PAD_INNER
-        if domains:
+
+        def legend_header(text):
             out.append(
                 f'  <text x="{lx + LEGEND_W / 2:.0f}" '
                 f'y="{cur_y + 14:.0f}" text-anchor="middle" font-size="13" '
                 f'font-weight="700" fill="{theme["ink"]}" '
-                f'letter-spacing="0.4">Clock domains</text>'
+                f'letter-spacing="0.4">{text}</text>'
             )
+
+        swatch_sections = []
+        if legend_domains:
+            swatch_sections.append(("Clock domains", [
+                (info, f'{name}  {info["freq_mhz"]} MHz'
+                 if info.get("freq_mhz") is not None else name)
+                for name, info in legend_domains.items()
+            ]))
+        if used_roles:
+            swatch_sections.append(("Functions", [
+                (roles[r], roles[r].get("label") or r) for r in used_roles
+            ]))
+        for n, (header, rows) in enumerate(swatch_sections):
+            if n:
+                cur_y += LEGEND_SECTION_GAP
+            legend_header(header)
             cur_y += LEGEND_HEADER_H
-            for name, info in domains.items():
+            for info, txt in rows:
                 sw_x = lx + LEGEND_PAD_INNER
                 sw_y = cur_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2
                 out.append(
@@ -1140,8 +1219,6 @@ def render(spec_path, out_path, theme_override=None):
                     f'stroke="{info.get("border", theme["border"])}" '
                     f'stroke-width="1.2" rx="2"/>'
                 )
-                freq = info.get("freq_mhz")
-                txt = f'{name}  {freq} MHz' if freq is not None else name
                 out.append(
                     f'  <text x="{sw_x + LEGEND_SWATCH_W + 10}" '
                     f'y="{cur_y + LEGEND_ROW_H / 2 + 5:.0f}" font-size="13" '
@@ -1149,14 +1226,9 @@ def render(spec_path, out_path, theme_override=None):
                 )
                 cur_y += LEGEND_ROW_H
         if used_kinds and legend_mode != "compact":
-            if domains:
+            if swatch_sections:
                 cur_y += LEGEND_SECTION_GAP
-            out.append(
-                f'  <text x="{lx + LEGEND_W / 2:.0f}" '
-                f'y="{cur_y + 14:.0f}" text-anchor="middle" font-size="13" '
-                f'font-weight="700" fill="{theme["ink"]}" '
-                f'letter-spacing="0.4">Connection styles</text>'
-            )
+            legend_header("Connection styles")
             cur_y += LEGEND_HEADER_H
             descriptions = {
                 "axi-mm":     "AXI-MM data bus",

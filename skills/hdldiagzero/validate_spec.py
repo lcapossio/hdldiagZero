@@ -38,19 +38,20 @@ VALID_SIDES = {"left", "right", "top", "bottom"}
 VALID_DIRS = {"forward", "both"}
 GRID_FIELDS = {"cell_w", "cell_h", "gutter_x", "gutter_y", "margin"}
 DOMAIN_FIELDS = {"freq_mhz", "color", "border"}
+ROLE_FIELDS = {"label", "color", "border"}
 GROUP_FIELDS = {"label"}
 LANE_FIELDS = {"rows", "cols"}
 BAND_FIELDS = {"label", "rows", "cols", "color", "border"}
 BLOCK_FIELDS = {
     "id", "label", "sublabel", "domain", "domain_b", "external", "row", "col",
-    "group", "w", "h", "side", "cdc_side", "lines",
+    "group", "w", "h", "side", "cdc_side", "lines", "role",
 }
 EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label", "dir",
                "from_side", "to_side"}
 ROUTE_FIELDS = {"mode", "points"}
 LABEL_FIELDS = {"dx", "dy", "segment", "t"}
 TOP_FIELDS = {
-    "title", "top", "theme", "legend", "grid", "domains",
+    "title", "top", "theme", "legend", "grid", "domains", "roles",
     "groups", "lanes", "bands", "blocks", "edges",
 }
 
@@ -158,6 +159,33 @@ def validate(spec):
                     f"domain '{name}': border must be a hex color string "
                     f"(got {info['border']!r})"
                 )
+
+    # roles (optional). Functional colouring: a block with a `role` is filled
+    # by its role instead of its clock domain. In a single-clock design every
+    # block shares one domain colour, which carries no information at all.
+    roles = spec.get("roles")
+    if roles is not None and not isinstance(roles, dict):
+        errors.append("roles: must be an object (key -> {label, color, border})")
+        roles = {}
+    elif isinstance(roles, dict):
+        for name, info in roles.items():
+            if not isinstance(name, str) or not name:
+                errors.append(f"roles: key '{name!r}' must be a non-empty string")
+                continue
+            if not isinstance(info, dict):
+                errors.append(f"role '{name}': must be an object")
+                continue
+            _check_unknown_keys(info, ROLE_FIELDS, f"role '{name}'", errors)
+            if "label" in info and not isinstance(info["label"], str):
+                errors.append(f"role '{name}': label must be a string")
+            for f in ("color", "border"):
+                if f in info and not _is_color(info[f]):
+                    errors.append(
+                        f"role '{name}': {f} must be a hex color string "
+                        f"(got {info[f]!r})"
+                    )
+    else:
+        roles = {}
 
     # groups (optional). Hierarchical containers drawn as dashed rectangles
     # around member blocks at depth > 1.
@@ -373,6 +401,24 @@ def validate(spec):
         domain = b.get("domain")
         domain_b = b.get("domain_b")
         cdc_side = b.get("cdc_side")
+        role = b.get("role")
+
+        if role is not None:
+            if not isinstance(role, str):
+                errors.append(f"{prefix}: 'role' must be a string")
+                role = None
+            elif role not in roles:
+                errors.append(f"{prefix}: role '{role}' is not declared in 'roles'")
+            if external:
+                errors.append(
+                    f"{prefix}: 'role' does not apply to external blocks; they "
+                    f"are drawn as off-chip ports"
+                )
+            if domain_b is not None:
+                errors.append(
+                    f"{prefix}: 'role' and 'domain_b' both set the fill; a CDC "
+                    f"block keeps its split clock colours, so drop one"
+                )
 
         if cdc_side is not None:
             if not isinstance(cdc_side, str) or cdc_side not in VALID_SIDES:
@@ -401,9 +447,14 @@ def validate(spec):
                     f"(got '{domain_b}'). CDC concept doesn't apply to off-chip blocks."
                 )
         else:
-            any_domain_block = True
+            # A role colours the block, so a role-only block needs no domain.
+            if domain is not None or role is None:
+                any_domain_block = True
             if domain is None:
-                errors.append(f"{prefix}: must set 'domain' or 'external': true")
+                if role is None:
+                    errors.append(
+                        f"{prefix}: must set 'domain', 'role', or 'external': true"
+                    )
             elif not isinstance(domain, str):
                 errors.append(f"{prefix}: 'domain' must be a string")
             elif domain not in domains:
@@ -687,6 +738,8 @@ def lint(spec):
                     "it to a block or lane that runs on this clock."
                 )
 
+    warnings += _lint_single_domain(spec, domains, blocks)
+
     # `cdc_side` names the side occupied by domain_b; domain occupies the
     # opposite side. Score all four possible orientations from connected
     # neighbors, and warn only when one direction is the unique best fit.
@@ -769,6 +822,29 @@ def lint(spec):
 
     warnings += _lint_chain_wrap(blocks_by_id, edges)
     return warnings
+
+
+# Below this many internal blocks a uniform colour is not worth a hint.
+SINGLE_DOMAIN_MIN_BLOCKS = 4
+
+
+def _lint_single_domain(spec, domains, blocks):
+    """Hint at roles when one clock domain paints every block the same."""
+    if len(domains) != 1 or spec.get("roles") or spec.get("lanes"):
+        return []
+    internal = [
+        b for b in blocks
+        if isinstance(b, dict) and not b.get("external")
+    ]
+    if len(internal) < SINGLE_DOMAIN_MIN_BLOCKS:
+        return []
+    name = next(iter(domains))
+    return [
+        f'SINGLE_DOMAIN: every block is on clock domain "{name}", so block '
+        "colour carries no information. Declare 'roles' (for example "
+        "datapath / control / entropy) and set 'role' on each block to colour "
+        "by function instead."
+    ]
 
 
 # A pipeline link is an internal edge whose source has no other outgoing data

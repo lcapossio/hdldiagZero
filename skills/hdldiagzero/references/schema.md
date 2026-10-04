@@ -43,7 +43,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `theme`   | string | optional  | `"light"` (default) or `"dark"`. |
 | `legend`  | bool \| string | optional | `true` / `"right"` (default), `false` / `"none"` to hide, or `"compact"` to show only clock-domain colors. |
 | `grid`    | object | optional  | Grid sizing overrides; see *grid*. |
-| `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external. |
+| `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external or coloured by `role`. |
+| `roles`   | object | optional  | Map of role key -> `{label, color, border}`. Colour blocks by function instead of clock domain. See *roles*. |
 | `groups`  | object | optional  | Map of group id -> `{label}`. Dashed hierarchy containers around member blocks (depth > 1). See *groups*. |
 | `lanes`   | object | optional  | Map of domain id -> `{rows \| cols}`. Full-canvas tinted band per clock domain. See *lanes*. |
 | `bands`   | object | optional  | Map of band id -> `{label, rows \| cols, color, border}`. Regions that are not pure clock domains. See *bands*. |
@@ -66,7 +67,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `label`    | string  | optional  | Defaults to `id`. |
 | `sublabel` | string  | optional  | Terse italic line under the label. |
 | `lines`    | string[] | optional | Explicit compact label lines. When present, this is the complete block text and `label` / `sublabel` are ignored. Set only one text model per block. |
-| `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true`. |
+| `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true` or `role` is set. |
+| `role`     | string  | optional  | Role key from `roles`. Fills the block by function instead of by domain. Not valid on `external` blocks or together with `domain_b`. |
 | `domain_b` | string  | optional  | Internal CDC blocks only; renders a split fill. Must be a declared domain **different** from `domain`. |
 | `cdc_side` | string  | optional  | CDC blocks only: side occupied by `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` occupies the opposite half. Match this to the physical position of neighboring blocks that consume each clock. |
 | `external` | boolean | optional  | True = off-chip/off-die. Without `domain`, renders neutral grey; with `domain`, uses the domain fill plus a dashed off-chip border. Cannot set `domain_b`. |
@@ -76,6 +78,32 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `w`        | int     | optional  | Per-block width override, px (positive int). Defaults to `grid.cell_w`. An oversized block spills into neighbouring cells; `validate_spec.py` rejects the resulting overlap, so leave those cells free. |
 | `h`        | int     | optional  | Per-block height override, px (positive int). Defaults to `grid.cell_h`. |
 | `group`    | string  | optional  | Group id from `groups` (the parent module at depth > 1). Members are wrapped in a dashed rectangle. |
+
+## roles (optional)
+
+Colour by function. In a single-clock design every block shares one domain
+colour, which tells the reader nothing; roles ("datapath", "control",
+"entropy coding") make the colour carry the architecture instead. A block
+with `role` takes the role's fill and border. Its `domain` may still be set
+for the record, but a domain painted only by role blocks is left out of the
+legend. The legend lists the roles in use under *Functions*.
+
+| Field    | Type   | Required | Description |
+|----------|--------|----------|-------------|
+| `label`  | string | optional | Legend text. Defaults to the role key. |
+| `color`  | string | optional | Block fill (`#RRGGBB`). Auto-assigned from a pale-tint palette (deep shades in dark theme) if missing. |
+| `border` | string | optional | Block stroke (`#RRGGBB`). Auto-paired to the fill if missing. |
+
+```json
+"roles": {
+  "transform": {"label": "Transform"},
+  "control":   {"label": "Control"},
+  "entropy":   {"label": "Entropy coding"}
+}
+```
+
+`validate_spec.py` prints a `SINGLE_DOMAIN` hint when one domain colours
+every block of a design with four or more internal blocks.
 
 ## lanes (optional)
 

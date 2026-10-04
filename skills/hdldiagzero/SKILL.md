@@ -42,7 +42,7 @@ Read references only when needed:
    canvas edge they leave from with a matching `side`. Clock/reset/JTAG ports
    are excluded by the hide policy. See `references/extraction.md`.
 
-4. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge.
+4. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge. When the whole design runs on one clock, colour by function instead: declare `roles` (e.g. datapath / control) and set `role` on each block (`SINGLE_DOMAIN` hint).
 
 5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string. Use `control` for sequencing from a controller/FSM to the stages it drives (start, flush, enable, table select), so it reads apart from the data path.
 

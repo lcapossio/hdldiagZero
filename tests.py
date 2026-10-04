@@ -2075,6 +2075,79 @@ def test_control_edge_kind() -> None:
                 FAILURES.append("[control] legend row missing")
 
 
+def test_roles_colour_by_function() -> None:
+    """Role blocks take the role fill; a domain only roles use leaves the legend."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "domains": {"core": {"freq_mhz": 150}},
+            "roles": {
+                "dp": {"label": "Datapath"},
+                "ctl": {"label": "Control", "color": "#FEF3C7", "border": "#D97706"},
+            },
+            "blocks": [
+                {"id": "src", "label": "src", "external": True, "row": 0, "col": 0},
+                {"id": "dct", "label": "dct", "role": "dp", "domain": "core",
+                 "row": 0, "col": 1},
+                {"id": "fsm", "label": "fsm", "role": "ctl", "row": 1, "col": 1},
+            ],
+            "edges": [
+                {"from": "src", "to": "dct", "kind": "axi-stream", "width": 16},
+                {"from": "fsm", "to": "dct", "kind": "control", "label": "start"},
+            ],
+        }
+        spec_path = tmp / "roles.json"
+        out = tmp / "roles.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="roles-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="roles-render")
+        run([PY, VALIDATE, str(out)], label="roles-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            fsm = re.search(r'<rect id="fsm"[^>]*>', svg)
+            if not fsm or 'fill="#FEF3C7"' not in fsm.group(0):
+                FAILURES.append("[roles] explicit role colour not used for the block fill")
+            dct = re.search(r'<rect id="dct"[^>]*>', svg)
+            if not dct or 'fill="#DBEAFE"' not in dct.group(0):
+                FAILURES.append("[roles] auto role palette not used for the block fill")
+            if ">Functions<" not in svg or ">Datapath<" not in svg:
+                FAILURES.append("[roles] legend has no Functions section")
+            if "Clock domains" in svg or "150 MHz" in svg:
+                FAILURES.append("[roles] domain used only by role blocks still in legend")
+
+        bad = {
+            "domains": {"a": {}, "b": {}},
+            "roles": {"dp": {}},
+            "blocks": [
+                {"id": "x", "role": "nope", "row": 0, "col": 0},
+                {"id": "y", "role": "dp", "external": True, "row": 0, "col": 1},
+                {"id": "z", "role": "dp", "domain": "a", "domain_b": "b",
+                 "row": 0, "col": 2},
+            ],
+            "edges": [],
+        }
+        path = tmp / "roles_bad.json"
+        path.write_text(json.dumps(bad), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(path)], expect_rc=1, label="roles-bad")
+        for needle in ("role 'nope' is not declared",
+                       "'role' does not apply to external blocks",
+                       "'role' and 'domain_b' both set the fill"):
+            if needle not in proc.stdout:
+                FAILURES.append(f"[roles-bad] missing error {needle!r}: {proc.stdout!r}")
+
+        single = {
+            "domains": {"core": {}},
+            "blocks": [{"id": f"b{i}", "domain": "core", "row": 0, "col": i}
+                       for i in range(4)],
+            "edges": [],
+        }
+        path = tmp / "single.json"
+        path.write_text(json.dumps(single), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(path)], label="single-domain-hint")
+        if 'SINGLE_DOMAIN: every block is on clock domain "core"' not in proc.stdout:
+            FAILURES.append(f"[single-domain-hint] hint missing: {proc.stdout!r}")
+
+
 def test_validator_reports_isolated_warning() -> None:
     """Warnings are reported but never change the exit code."""
     with _tmpdir() as tmp:
@@ -2327,6 +2400,7 @@ def main() -> int:
     test_edge_label_ergonomics()
     test_bidirectional_and_repeated_edges()
     test_control_edge_kind()
+    test_roles_colour_by_function()
     test_validator_reports_isolated_warning()
     test_renderer_sanitizes_svg_ids()
     test_render_rejects_broken_spec_without_traceback()
