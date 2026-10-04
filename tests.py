@@ -2148,6 +2148,61 @@ def test_roles_colour_by_function() -> None:
             FAILURES.append(f"[single-domain-hint] hint missing: {proc.stdout!r}")
 
 
+def test_auto_theme_round_trips() -> None:
+    """`auto` is the light render plus CSS that turns it into the dark render.
+
+    Stripping the stylesheet and classes must give back the light SVG, and
+    applying the dark rules to the attributes must give back the dark one, so
+    neither theme drifts from what `--theme light|dark` draws."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = ROOT / "test_spec_soc.json"
+        outs = {}
+        for theme in ("light", "dark", "auto"):
+            out = tmp / f"soc_{theme}.svg"
+            run([PY, RENDER, "--theme", theme, str(spec), str(out)],
+                label=f"auto-render-{theme}")
+            if not out.is_file():
+                return
+            outs[theme] = out.read_text(encoding="utf-8")
+        run([PY, VALIDATE, str(tmp / "soc_auto.svg")], label="auto-validate")
+        auto = outs["auto"]
+        style = re.search(r"\n  <style>\n(.*?)\n  </style>", auto, re.S)
+        if not style or "@media (prefers-color-scheme: dark)" not in style.group(1):
+            FAILURES.append("[auto] no prefers-color-scheme stylesheet")
+            return
+        rules = dict(re.findall(r"\.(hd-dk\d+) \{ ([^}]*) \}", style.group(1)))
+        bg = re.findall(r"svg \{ (background:#[0-9a-fA-F]+) \}", style.group(1))
+        body = auto.replace(style.group(0), "")
+        used = set(re.findall(r' class="(hd-dk\d+)"', body))
+        if used != set(rules):
+            FAILURES.append(f"[auto] classes without rules or rules without use: "
+                            f"{sorted(used ^ set(rules))}")
+        if len(bg) != 2:
+            FAILURES.append(f"[auto] expected light+dark canvas background, got {bg}")
+            return
+
+        def unstyled(svg):
+            return svg.replace(f' style="{bg[0]}"', "").replace(f' style="{bg[1]}"', "")
+
+        light_back = re.sub(r' class="hd-dk\d+"', "", body)
+        if light_back != unstyled(outs["light"]):
+            FAILURES.append("[auto] auto minus stylesheet is not the light render")
+
+        def apply_dark(m):
+            tag, cls = m.group(1), m.group(2)
+            for decl in rules.get(cls, "").split("; "):
+                k, v = decl.split(": ")
+                tag = re.sub(rf'(\s){re.escape(k)}="[^"]*"', rf'\g<1>{k}="{v}"', tag)
+            return tag
+
+        dark_back = re.sub(r'(<[^<>]*?) class="(hd-dk\d+)"', apply_dark, body)
+        if dark_back != unstyled(outs["dark"]):
+            FAILURES.append("[auto] auto with dark rules applied is not the dark render")
+        if '<title>' not in auto or 'role="img"' not in auto:
+            FAILURES.append("[auto] missing accessible title / role")
+
+
 def test_validator_reports_isolated_warning() -> None:
     """Warnings are reported but never change the exit code."""
     with _tmpdir() as tmp:
@@ -2401,6 +2456,7 @@ def main() -> int:
     test_bidirectional_and_repeated_edges()
     test_control_edge_kind()
     test_roles_colour_by_function()
+    test_auto_theme_round_trips()
     test_validator_reports_isolated_warning()
     test_renderer_sanitizes_svg_ids()
     test_render_rejects_broken_spec_without_traceback()

@@ -31,7 +31,7 @@ VALID_KINDS = {
 # BITWIDTH message - '[31:0]' - was refused by the spec validator, and so were
 # '1.5 Gbps' and 'x4'.
 WIDTH_RE = re.compile(r"^(\d+b?|[A-Za-z0-9_/+\-.:\[\]x× ]{1,32})$")
-VALID_THEMES = {"light", "dark"}
+VALID_THEMES = {"light", "dark", "auto"}
 VALID_ROUTE_MODES = {"auto", "direct", "orthogonal"}
 VALID_LEGENDS = {"right", "compact", "none"}
 VALID_SIDES = {"left", "right", "top", "bottom"}

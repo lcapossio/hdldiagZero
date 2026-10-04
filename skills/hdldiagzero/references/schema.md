@@ -40,7 +40,7 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 |-----------|--------|-----------|-------------|
 | `title`   | string | optional  | Title rendered at top-center. |
 | `top`     | string | optional  | Informational; identifies the top module. |
-| `theme`   | string | optional  | `"light"` (default) or `"dark"`. |
+| `theme`   | string | optional  | `"light"` (default), `"dark"`, or `"auto"`. `auto` draws the light theme and adds a `prefers-color-scheme: dark` stylesheet that switches it to the dark theme, so one SVG suits both GitHub themes; viewers without CSS show light. |
 | `legend`  | bool \| string | optional | `true` / `"right"` (default), `false` / `"none"` to hide, or `"compact"` to show only clock-domain colors. |
 | `grid`    | object | optional  | Grid sizing overrides; see *grid*. |
 | `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external or coloured by `role`. |

@@ -30,6 +30,7 @@ not cross on the way out of a block.
 """
 
 import argparse
+import copy
 import itertools
 import json
 import math
@@ -197,11 +198,10 @@ def kind_attrs_for(theme):
     }
 
 
-def theme_of(spec, override=None):
+def theme_name_of(spec, override=None):
+    """The requested theme: "light", "dark", or "auto" (follows the viewer)."""
     name = override or spec.get("theme", "light")
-    if name not in THEMES:
-        name = "light"
-    return name, THEMES[name]
+    return name if name in THEMES or name == "auto" else "light"
 
 
 def legend_mode_of(spec):
@@ -683,11 +683,12 @@ def text_color_for(*fill_hexes):
     return max(candidates, key=lambda c: min_contrast(c[1]))[0]
 
 
-def render(spec_path, out_path, theme_override=None):
-    with open(spec_path) as f:
-        spec = json.load(f)
+def build_svg(spec, theme_name, quiet=False):
+    """Lay out and draw `spec` in one fixed theme; returns the SVG lines.
 
-    theme_name, theme = theme_of(spec, theme_override)
+    Fills palette colours into `spec`, so a caller building twice passes
+    copies."""
+    theme = THEMES[theme_name]
     kind_attrs = kind_attrs_for(theme)
 
     g = grid_of(spec)
@@ -849,7 +850,7 @@ def render(spec_path, out_path, theme_override=None):
             pts = [(p[0], p[1] + content_y0) for p in pts]
         rendered_edges.append((e, from_pt, to_pt, attrs, pts, edge_ids[idx]))
 
-    if unroutable:
+    if unroutable and not quiet:
         print(
             "warning: no clear channel for "
             + ", ".join(unroutable)
@@ -940,8 +941,12 @@ def render(spec_path, out_path, theme_override=None):
     # explicit <rect> below covers the viewBox proper.
     out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{canvas_w}" '
                f'height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" '
-               f'font-family="{FONT_STACK}" '
+               f'font-family="{FONT_STACK}" role="img" '
                f'style="background:{theme["bg"]}">')
+    # Accessible name: a README embeds this as an <img>, and the title is
+    # what a screen reader announces for it.
+    out.append(f'  <title>{esc(spec.get("title") or spec.get("top") or "Block diagram")}'
+               f'</title>')
 
     out.append('  <defs>')
     # `dir: "both"` points marker-start at `<id>-start`. Those used to be
@@ -1262,11 +1267,94 @@ def render(spec_path, out_path, theme_override=None):
                 cur_y += LEGEND_ROW_H
 
     out.append('</svg>')
+    return out
 
+
+# Attributes that may differ between the light and dark renders of one spec.
+# Everything else - geometry, ids, text - must match, or the two layouts have
+# diverged and merging them would draw nonsense.
+THEMED_ATTRS = {"fill", "stroke", "stop-color"}
+_TAG_RE = re.compile(r"<[^<>]+>")
+_ATTR_RE = re.compile(r'([\w:-]+)="([^"]*)"')
+
+
+def merge_auto_theme(light, dark):
+    """Fold a dark render into a light one as `prefers-color-scheme` CSS.
+
+    Layout does not depend on the theme, so the two renders are the same
+    elements in the same order and differ only in colour. Each colour that
+    differs keeps its light value as the presentation attribute and gains a
+    class that a dark-scheme rule overrides: CSS beats presentation
+    attributes, and a renderer without CSS falls back to the light theme.
+    The canvas background moves from the inline `style` (which would beat the
+    stylesheet) into the stylesheet itself.
+    """
+    if len(light) != len(dark):
+        raise RuntimeError("auto theme: light and dark renders diverged")
+    classes = {}
+    backgrounds = None
+    out = []
+    for lline, dline in zip(light, dark):
+        if lline == dline:
+            out.append(lline)
+            continue
+        ltags, dtags = _TAG_RE.findall(lline), _TAG_RE.findall(dline)
+        if len(ltags) != len(dtags) or _TAG_RE.sub("", lline) != _TAG_RE.sub("", dline):
+            raise RuntimeError(f"auto theme: renders diverged at {lline.strip()!r}")
+        merged = []
+        for ltag, dtag in zip(ltags, dtags):
+            if ltag == dtag:
+                merged.append(ltag)
+                continue
+            la, da = dict(_ATTR_RE.findall(ltag)), dict(_ATTR_RE.findall(dtag))
+            diff = {k: da.get(k) for k in la.keys() | da.keys() if la.get(k) != da.get(k)}
+            if not set(diff) <= THEMED_ATTRS | {"style"} or "class" in la:
+                raise RuntimeError(f"auto theme: renders diverged at {ltag!r}")
+            if "style" in diff:
+                backgrounds = (la["style"], da["style"])
+                ltag = ltag.replace(f' style="{la["style"]}"', "")
+            css = tuple(sorted((k, v) for k, v in diff.items() if k != "style"))
+            if css:
+                cls = classes.setdefault(css, f"hd-dk{len(classes)}")
+                end = "/>" if ltag.endswith("/>") else ">"
+                ltag = f'{ltag[:-len(end)]} class="{cls}"{end}'
+            merged.append(ltag)
+        texts = _TAG_RE.split(lline)
+        out.append("".join(t + m for t, m in zip(texts, [*merged, ""])))
+
+    dark_rules = [
+        f"      .{cls} {{ {'; '.join(f'{k}: {v}' for k, v in css)} }}"
+        for css, cls in classes.items()
+    ]
+    style = ["  <style>"]
+    if backgrounds:
+        style.append(f"    svg {{ {backgrounds[0]} }}")
+        dark_rules.insert(0, f"      svg {{ {backgrounds[1]} }}")
+    style += ["    @media (prefers-color-scheme: dark) {", *dark_rules, "    }",
+              "  </style>"]
+    # Ahead of everything it styles, but after <title>, which accessibility
+    # tools expect as the first child.
+    at = next(i for i, line in enumerate(out) if line.startswith("<svg")) + 1
+    if out[at].lstrip().startswith("<title>"):
+        at += 1
+    return out[:at] + style + out[at:]
+
+
+def render(spec_path, out_path, theme_override=None):
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
+    theme_name = theme_name_of(spec, theme_override)
+    if theme_name == "auto":
+        out = merge_auto_theme(
+            build_svg(copy.deepcopy(spec), "light"),
+            build_svg(copy.deepcopy(spec), "dark", quiet=True),
+        )
+    else:
+        out = build_svg(spec, theme_name)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(out))
-    print(f"Wrote {out_path}: {len(blocks)} blocks, {len(spec['edges'])} edges, "
-          f"{len(domains)} domains, theme={theme_name}")
+    print(f"Wrote {out_path}: {len(spec['blocks'])} blocks, {len(spec['edges'])} edges, "
+          f"{len(spec.get('domains') or {})} domains, theme={theme_name}")
 
 
 def main():
@@ -1276,7 +1364,7 @@ def main():
     )
     parser.add_argument("spec", help="input spec (.json)")
     parser.add_argument("output", help="output diagram (.svg)")
-    parser.add_argument("--theme", choices=("light", "dark"),
+    parser.add_argument("--theme", choices=("light", "dark", "auto"),
                         help="override the spec's theme")
     parser.add_argument("--skip-spec-check", action="store_true",
                         help="render without validating the spec first "

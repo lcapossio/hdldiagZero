@@ -13,7 +13,7 @@ Pipeline: HDL -> `spec.json` -> `render.py` -> `diagram.svg` -> `validate.py`.
 
 Use the directory containing this `SKILL.md`. If unavailable, search `~/.codex/skills/hdldiagzero/`, `~/.claude/skills/hdldiagzero/`, then any user-named skill root. Ask once if still not found.
 
-- `render.py spec.json out.svg`: render JSON to SVG; add `--theme dark` only when requested. It validates the spec first and renders nothing if the spec is broken.
+- `render.py spec.json out.svg`: render JSON to SVG; set `theme` per *Defaults*, or override with `--theme light|dark|auto`. It validates the spec first and renders nothing if the spec is broken.
 - `validate_spec.py spec.json`: optional pre-check; `render.py` runs the same checks.
 - `validate.py out.svg`: run after rendering.
 
@@ -24,7 +24,7 @@ Read references only when needed:
 
 ## Defaults
 
-- Theme: `light`.
+- Theme: `auto` (follows the viewer's light/dark setting; light where CSS is unavailable) for anything embedded in a README, docs site or web page - a fixed theme is a black slab in light mode or a glaring card in dark mode. Use fixed `light` / `dark` only when the user asks for one or the SVG goes into a slide or print.
 - Depth: top plus direct children.
 - Outputs: `docs/architecture.json` and `docs/architecture.svg` unless the user names paths.
 - Hide clock/reset nets, JTAG/debug/ILA/VIO, vendor primitives, FIFO/BRAM leaves, per-register AXI-Lite wiring, and soft-processor internals unless explicitly requested.

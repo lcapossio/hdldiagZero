@@ -17,7 +17,7 @@ The skill is packaged as a Claude Code plugin: the runtime files live under [ski
 
 ## Usage
 
-Once installed, ask the agent something like *"draw the top-level RTL"* in any HDL project and the skill activates. By default it uses the light theme and depth 1 (top + direct children); add "dark mode" or "two levels deep" to override. The agent extracts the architecture, writes a JSON spec next to the SVG, validates the spec, runs the renderer, and validates the SVG geometry.
+Once installed, ask the agent something like *"draw the top-level RTL"* in any HDL project and the skill activates. By default it uses the `auto` theme (follows the viewer's light/dark setting) and depth 1 (top + direct children); ask for "dark mode" or "two levels deep" to override. The agent extracts the architecture, writes a JSON spec next to the SVG, validates the spec, runs the renderer, and validates the SVG geometry.
 
 You can also drive the toolchain manually:
 
@@ -138,12 +138,13 @@ Dark mode:
 - **Compact multi-line block labels** with `lines: [...]` for dense SoC diagrams where `label` + `sublabel` is too rigid.
 - **Functional background bands** (`bands`) and clock-domain lanes (`lanes`) for broad visual grouping, plus `legend: false` / `legend: compact` when large diagrams should spend the canvas on architecture instead of keys.
 - **Explicit extraction guidance** so clean architecture defaults can be overridden for implementation-detail diagrams without adding inert renderer metadata.
-- **Edge styles per kind**: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc` (purple dashed), `generic`. Distinct strokes and arrowheads, plus a connection-styles legend below the clock-domain legend.
+- **Function colouring** (`roles` + per-block `role`) for single-clock designs, where colouring by the one clock domain would carry no information; the legend lists them under *Functions*.
+- **Edge styles per kind**: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc` (purple dashed), `control` (amber dashed, controller-to-stage sequencing), `generic`. Distinct strokes and arrowheads, plus a connection-styles legend below the clock-domain legend.
 - **Obstacle-aware orthogonal routing**: an A* search over the free channels between blocks. Wires go *around* blocks rather than through them, keep clear of each other, and pay for corners and crossings, so specs never need hand-written waypoints - none of the sample specs in this repo has one.
 - **Geometry-ordered ports**: connections leave a block side in the order the connected blocks sit, so a fan-out doesn't cross itself on the way out.
 - **Port-side hints** (`from_side` / `to_side` on an edge) name the face a wire leaves or enters when the router's choice is legal but reads badly. They name a face, never a coordinate - the router still finds the path, and a hint on one end leaves the other to geometry.
 - **WCAG-style text contrast**: block text auto-flips between light and dark by relative-luminance contrast so labels read on every fill, including CDC gradients.
-- **Light + dark themes** (`theme: dark` in the JSON or `--theme dark` on the CLI). Dark mode uses pure black canvas with brightened accent colors for arrows, labels, and external blocks.
+- **Light, dark and auto themes** (`theme` in the JSON or `--theme` on the CLI). Dark mode uses pure black canvas with brightened accent colors for arrows, labels, and external blocks. `auto` is one SVG that follows the viewer's `prefers-color-scheme` - the right choice for a README, which GitHub shows in both themes.
 - **Edge bitwidth labels** at the bend midpoint, with a subtle pill mask so the line doesn't pierce the text.
 - **Bidirectional edges** (`dir: "both"`) and repeated connections between the same pair of blocks, for request/response bus pairs.
 - **Spec validator** (`validate_spec.py`, also run automatically by `render.py`) predicts the rendered geometry from the JSON: it rejects blocks that would overlap on the canvas and labels that would not fit inside their block, on top of the structural checks.
