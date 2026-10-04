@@ -30,7 +30,7 @@ VALIDATE = str(SKILL_DIR / "validate.py")
 VALIDATE_SPEC = str(SKILL_DIR / "validate_spec.py")
 PY = sys.executable
 
-# (spec, light sample, dark sample). The tracked SVGs in the repo root are
+# (spec, light sample, dark sample or None). The tracked SVGs in the repo root are
 # snapshots of these renders; test_sample_snapshots re-renders each spec and
 # diffs it against the committed file, so a rendering regression that still
 # passes geometry validation cannot ship silently. Refresh the tracked files
@@ -42,6 +42,8 @@ SAMPLE_SNAPSHOTS = [
     ("test_spec_soc.json",              "sample_soc.svg",              "sample_soc_dark.svg"),
     ("test_spec_opentitan.json",        "sample_opentitan.svg",        "sample_opentitan_dark.svg"),
     ("test_spec_opentitan_depth2.json", "sample_opentitan_depth2.svg", "sample_opentitan_depth2_dark.svg"),
+    # theme "auto": one SVG carries both themes, so there is no dark twin.
+    ("test_spec_mjpeg.json",            "sample_mjpeg.svg",            None),
 ]
 
 
@@ -1016,6 +1018,64 @@ def test_renderer_soc_sample() -> None:
             run([PY, VALIDATE, str(out_dark)], label="soc-sample-dark-validate")
 
 
+def test_renderer_mjpeg_sample() -> None:
+    """The mjpegZero sample: auto theme, roles, a control net with two trunks."""
+    with _tmpdir() as tmp:
+        out = Path(tmp) / "mjpeg.svg"
+        proc = run([PY, VALIDATE_SPEC, "test_spec_mjpeg.json"], label="mjpeg-sample-spec")
+        if "WARN" in proc.stdout:
+            FAILURES.append(f"[mjpeg-sample-spec] unexpected hints: {proc.stdout!r}")
+        run([PY, RENDER, "test_spec_mjpeg.json", str(out)], label="mjpeg-sample-render")
+        if not out.is_file():
+            return
+        _assert_rendered_spec_content(out, "test_spec_mjpeg.json", "mjpeg-sample-content")
+        proc = run([PY, VALIDATE, str(out)], label="mjpeg-sample-validate")
+        if "warning" in proc.stdout:
+            FAILURES.append(f"[mjpeg-sample-validate] unexpected warnings: {proc.stdout!r}")
+        svg = out.read_text(encoding="utf-8")
+        members = re.findall(r'<path id="(edge_fsm_to_\w+)" d="M ([\d.]+),([\d.]+)[^"]*"'
+                             r'[^>]*data-net="fsm/seq"', svg)
+        if len(members) != 5:
+            FAILURES.append(f"[mjpeg-sample] expected 5 net members, got {members}")
+        # One shared source port per face: two trunks, top and bottom.
+        ports = {(x, y) for _, x, y in members}
+        if len(ports) != 2:
+            FAILURES.append(f"[mjpeg-sample] net members should share 2 ports, got {ports}")
+        # Two members branch off the 3-wide bottom trunk, one off the top one.
+        if svg.count('data-role="junction"') != 3:
+            FAILURES.append("[mjpeg-sample] expected 3 junction dots")
+
+
+def test_net_spec_rules() -> None:
+    """A net shares one source and one kind; no dir:both, no hand routes."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "roles": {"r": {}},
+            "blocks": [
+                {"id": "c", "role": "r", "row": 0, "col": 1},
+                {"id": "a", "role": "r", "row": 1, "col": 0},
+                {"id": "b", "role": "r", "row": 1, "col": 2},
+            ],
+            "edges": [
+                {"from": "c", "to": "a", "kind": "control", "net": "n"},
+                {"from": "c", "to": "b", "kind": "generic", "net": "n", "dir": "both"},
+                {"from": "c", "to": "b", "kind": "control", "net": "n",
+                 "route": {"points": [[0, 0], [0, 10]]}},
+                {"from": "c", "to": "a", "kind": "control", "net": ""},
+            ],
+        }
+        path = tmp / "net_bad.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(path)], expect_rc=1, label="net-rules")
+        for needle in ("mixes kind 'generic' with 'control'",
+                       "'dir: both' cannot be used on a net member",
+                       "a net member cannot carry 'route.points'",
+                       "'net' must be a non-empty string"):
+            if needle not in proc.stdout:
+                FAILURES.append(f"[net-rules] missing error {needle!r}: {proc.stdout!r}")
+
+
 def test_renderer_opentitan_sample() -> None:
     """The bundled OpenTitan sample renders and validates clean in both themes."""
     with _tmpdir() as tmp:
@@ -1843,6 +1903,8 @@ def test_sample_snapshots() -> None:
         tmp = Path(tmp)
         for spec, light_name, dark_name in SAMPLE_SNAPSHOTS:
             for dark, name in ((False, light_name), (True, dark_name)):
+                if name is None:
+                    continue
                 out = tmp / name
                 label = f"snapshot-{name}"
                 if not _render_sample(spec, out, dark, label):
@@ -2386,6 +2448,8 @@ def update_samples() -> int:
     """Regenerate every tracked sample SVG in place (--update-samples)."""
     for spec, light_name, dark_name in SAMPLE_SNAPSHOTS:
         for dark, name in ((False, light_name), (True, dark_name)):
+            if name is None:
+                continue
             if _render_sample(spec, ROOT / name, dark, f"update-{name}"):
                 print(f"  wrote {name}")
     if FAILURES:
@@ -2424,6 +2488,8 @@ def main() -> int:
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()
+    test_renderer_mjpeg_sample()
+    test_net_spec_rules()
     test_renderer_opentitan_sample()
     test_renderer_opentitan_depth2_sample()
     test_renderer_depth2_sample()

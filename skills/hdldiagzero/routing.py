@@ -21,6 +21,7 @@ Everything here works in pre-title coordinates (the caller adds the title-bar
 offset afterwards), matching the rest of the renderer.
 """
 
+import bisect
 import heapq
 import itertools
 
@@ -28,6 +29,7 @@ from geometry import (
     EPS,
     collinear_overlap,
     inflate,
+    on_segment,
     parallel_gap,
     path_length,
     seg_rect_clip,
@@ -182,9 +184,11 @@ def _penalty(seg, routed_segments):
     return cost
 
 
-def _astar(lattice, xs, ys, start, goal, routed_segments, allow):
-    """Shortest penalised orthogonal path between two lattice nodes."""
-    sx, sy = start
+def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
+    """Shortest penalised orthogonal path from any of `starts` to `goal`.
+
+    Several starts at zero cost is what grows a net: every node already on the
+    net's tree is a free place to branch from."""
     gx, gy = goal
     nx, ny = len(xs), len(ys)
 
@@ -192,9 +196,13 @@ def _astar(lattice, xs, ys, start, goal, routed_segments, allow):
         return abs(xs[ix] - xs[gx]) + abs(ys[iy] - ys[gy])
 
     # State carries the arrival direction so corners can be charged.
-    start_state = (sx, sy, -1)
-    best = {start_state: 0.0}
-    heap = [(h(sx, sy), 0.0, start_state, None)]
+    best = {}
+    heap = []
+    for sx, sy in starts:
+        state = (sx, sy, -1)
+        best[state] = 0.0
+        heap.append((h(sx, sy), 0.0, state, None))
+    heapq.heapify(heap)
     came = {}
     seen = set()
     while heap:
@@ -250,10 +258,62 @@ def route_edge(lattice, from_pt, to_pt, from_side, to_side,
     goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
 
     allow = {from_idx, to_idx}
-    path = _astar(lattice, xs, ys, start, goal, routed_segments, allow)
+    path = _astar(lattice, xs, ys, [start], goal, routed_segments, allow)
     if path is None:
         return None
     return simplify_path([from_pt] + path + [to_pt])
+
+
+def _prefix_to(path, pt):
+    """`path` from its start up to `pt`, which lies on it."""
+    for i, seg in enumerate(itertools.pairwise(path)):
+        if on_segment(pt, seg):
+            return path[:i + 1] + [pt]
+    return None
+
+
+def _index_range(values, lo, hi):
+    lo, hi = min(lo, hi), max(lo, hi)
+    return range(bisect.bisect_left(values, lo - EPS), bisect.bisect_right(values, hi + EPS))
+
+
+def route_branch(lattice, tree, to_pt, to_side, to_rect, from_idx, to_idx,
+                 routed_segments):
+    """Route one more member of a net off the net's existing tree.
+
+    `tree` holds the full paths already drawn for the net, each starting at
+    the shared source port. Every lattice node on them is a zero-cost start,
+    so the new wire branches from wherever on the tree is cheapest and the
+    shared part is drawn once. Returns (full_path, junction) - the full path
+    runs from the source port along the tree to the junction and then on to
+    the target - or None when the lattice offers no path.
+    """
+    dst = _stub_point(to_pt, to_side, to_rect)
+    # The port itself (each path's first point) is not a branch point: a wire
+    # leaving there would hug the source block's face.
+    tree_pts = [p for path in tree for p in path[1:]]
+    xs = _sorted_insert(lattice.xs_base, [p[0] for p in tree_pts] + [to_pt[0], dst[0]])
+    ys = _sorted_insert(lattice.ys_base, [p[1] for p in tree_pts] + [to_pt[1], dst[1]])
+    starts = set()
+    for path in tree:
+        for a, b in itertools.pairwise(path[1:]):
+            for ix in _index_range(xs, a[0], b[0]):
+                for iy in _index_range(ys, a[1], b[1]):
+                    starts.add((ix, iy))
+    if not starts:
+        return None
+    goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
+    path = _astar(lattice, xs, ys, sorted(starts), goal, routed_segments,
+                  {from_idx, to_idx})
+    if path is None:
+        return None
+    junction = path[0]
+    prefix = next(
+        (pre for pre in (_prefix_to(t, junction) for t in tree) if pre), None
+    )
+    if prefix is None:
+        return None
+    return simplify_path(prefix + path[1:] + [to_pt]), junction
 
 
 def route_all_edges(lattice, requests):
@@ -277,19 +337,42 @@ def route_all_edges(lattice, requests):
         return (-span, r["from_pt"], r["to_pt"], r["from_side"], r["to_side"])
 
     order = sorted(range(len(requests)), key=key)
-    routed_segments = []
+    # (segment, net) for every wire drawn so far. A net's own segments are
+    # left out of its members' penalties: sharing them is the point.
+    routed = []
+    trees = {}
     results = [None] * len(requests)
+    junctions = [None] * len(requests)
     for i in order:
         r = requests[i]
-        pts = route_edge(
-            lattice, r["from_pt"], r["to_pt"], r["from_side"], r["to_side"],
-            r["from_rect"], r["to_rect"], r["from_idx"], r["to_idx"],
-            routed_segments,
-        )
+        net = r.get("net")
+        others = [seg for seg, n in routed if net is None or n != net]
+        pts = None
+        if net is not None and trees.get(net):
+            found = route_branch(
+                lattice, trees[net], r["to_pt"], r["to_side"], r["to_rect"],
+                r["from_idx"], r["to_idx"], others,
+            )
+            if found:
+                pts, junctions[i] = found
+                # Only the new branch is new wire; the shared prefix is
+                # already in `routed`.
+                k = next(k for k, seg in enumerate(itertools.pairwise(pts))
+                         if on_segment(junctions[i], seg))
+                branch = simplify_path([junctions[i], *pts[k + 1:]])
+                routed.extend((seg, net) for seg in itertools.pairwise(branch))
+        if pts is None:
+            pts = route_edge(
+                lattice, r["from_pt"], r["to_pt"], r["from_side"], r["to_side"],
+                r["from_rect"], r["to_rect"], r["from_idx"], r["to_idx"],
+                others,
+            )
+            if pts:
+                routed.extend((seg, net) for seg in itertools.pairwise(pts))
         results[i] = pts
-        if pts:
-            routed_segments.extend(itertools.pairwise(pts))
-    return results
+        if pts and net is not None:
+            trees.setdefault(net, []).append(pts)
+    return results, junctions
 
 
 def route_cost_summary(points):

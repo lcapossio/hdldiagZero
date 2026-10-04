@@ -218,6 +218,21 @@ def simplify_path(points):
     return out
 
 
+def on_segment(pt, seg):
+    """Does `pt` lie on the orthogonal segment `seg` (ends included)?"""
+    (x1, y1), (x2, y2) = seg
+    return (min(x1, x2) - EPS <= pt[0] <= max(x1, x2) + EPS
+            and min(y1, y2) - EPS <= pt[1] <= max(y1, y2) + EPS)
+
+
+def path_after(points, pt):
+    """The tail of `points` from `pt`, which lies on the path, to the end."""
+    for i, seg in enumerate(itertools.pairwise(points)):
+        if on_segment(pt, seg):
+            return [pt, *points[i + 1:]]
+    return None
+
+
 def path_length(points):
     return sum(
         abs(a[0] - b[0]) + abs(a[1] - b[1])

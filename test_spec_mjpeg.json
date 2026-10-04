@@ -1,0 +1,65 @@
+{
+  "title": "mjpegZero encoder (mjpegzero_enc_top)",
+  "top": "mjpegzero_enc_top",
+  "theme": "auto",
+  "domains": {
+    "core": {"freq_mhz": 150}
+  },
+  "roles": {
+    "transform": {"label": "Pixels to coefficients"},
+    "control":   {"label": "Control plane"},
+    "entropy":   {"label": "Entropy coding to JFIF"}
+  },
+  "blocks": [
+    {"id": "video_in", "label": "Video in", "sublabel": "16b YUYV / 24b RGB",
+     "external": true, "side": "left", "row": 0, "col": 0},
+    {"id": "rgb2yuv", "label": "rgb_to_ycbcr", "sublabel": "only if RGB_INPUT=1",
+     "role": "transform", "domain": "core", "row": 0, "col": 1},
+    {"id": "ibuf", "label": "input_buffer", "sublabel": "YUYV to 8x8 blocks",
+     "role": "transform", "domain": "core", "row": 0, "col": 2},
+    {"id": "dct", "label": "dct_2d", "sublabel": "row/column 1-D DCT",
+     "role": "transform", "domain": "core", "row": 0, "col": 3},
+    {"id": "quant", "label": "quantizer", "sublabel": "reciprocal multiply",
+     "role": "transform", "domain": "core", "row": 0, "col": 4},
+
+    {"id": "host", "label": "Host", "sublabel": "AXI4-Lite master",
+     "external": true, "side": "left", "row": 1, "col": 0},
+    {"id": "regs", "label": "axi4_lite_regs", "sublabel": "CTRL / QUALITY / STATUS",
+     "role": "control", "domain": "core", "row": 1, "col": 1},
+    {"id": "fsm", "lines": ["frame control", "IDLE > QWAIT > RUN > DRAIN",
+                            "<= HUFF_BANKS blocks in flight"],
+     "role": "control", "domain": "core", "row": 1, "col": 2, "w": 560},
+
+    {"id": "jpeg_out", "label": "JPEG out", "sublabel": "8b, no tready",
+     "external": true, "side": "left", "row": 2, "col": 0},
+    {"id": "jfif", "label": "jfif_writer", "sublabel": "headers + scan + EOI",
+     "role": "entropy", "domain": "core", "row": 2, "col": 1},
+    {"id": "packer", "label": "bitstream_packer", "sublabel": "FF 00 stuffing",
+     "role": "entropy", "domain": "core", "row": 2, "col": 2},
+    {"id": "huff", "label": "huffman_encoder", "sublabel": "std DC/AC tables",
+     "role": "entropy", "domain": "core", "row": 2, "col": 3},
+    {"id": "zigzag", "label": "zigzag_reorder", "sublabel": "double-buffered",
+     "role": "entropy", "domain": "core", "row": 2, "col": 4}
+  ],
+  "edges": [
+    {"from": "video_in", "to": "rgb2yuv", "kind": "axi-stream", "label": "16/24b"},
+    {"from": "rgb2yuv", "to": "ibuf", "kind": "axi-stream", "width": 16},
+    {"from": "ibuf", "to": "dct", "kind": "generic", "width": 8},
+    {"from": "dct", "to": "quant", "kind": "generic", "width": 16},
+    {"from": "quant", "to": "zigzag", "kind": "generic", "width": 16},
+    {"from": "zigzag", "to": "huff", "kind": "generic", "width": 16},
+    {"from": "huff", "to": "packer", "kind": "generic", "label": "code + len"},
+    {"from": "packer", "to": "jfif", "kind": "axi-stream", "width": 8},
+    {"from": "jfif", "to": "jpeg_out", "kind": "axi-stream", "width": 8},
+
+    {"from": "host", "to": "regs", "kind": "axi-lite", "width": 32},
+    {"from": "regs", "to": "fsm", "kind": "control", "label": "ctrl"},
+    {"from": "fsm", "to": "regs", "kind": "control", "label": "status"},
+
+    {"from": "fsm", "to": "ibuf", "kind": "control", "net": "seq", "from_side": "top", "to_side": "bottom", "label": "blk_start"},
+    {"from": "fsm", "to": "quant", "kind": "control", "net": "seq", "from_side": "top", "to_side": "bottom", "label": "quality"},
+    {"from": "fsm", "to": "jfif", "kind": "control", "net": "seq", "from_side": "bottom", "to_side": "top", "label": "frame start/done"},
+    {"from": "fsm", "to": "packer", "kind": "control", "net": "seq", "from_side": "bottom", "to_side": "top", "label": "flush"},
+    {"from": "fsm", "to": "huff", "kind": "control", "net": "seq", "from_side": "bottom", "to_side": "top", "label": "DC reset"}
+  ]
+}

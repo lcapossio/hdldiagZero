@@ -39,6 +39,7 @@ import sys
 
 import validate_spec
 from geometry import (
+    path_after,
     rect_overlap_area,
     seg_rect_clip,
     text_rect_from_baseline,
@@ -58,6 +59,7 @@ FONT_STACK = ("ui-sans-serif, system-ui, -apple-system, 'Segoe UI', "
 BLOCK_RX    = 8
 CDC_DASH    = "6,3"
 CONTROL_DASH = "5,4"
+JUNCTION_R  = 3.5
 EXTERNAL_DASH = "7,4"
 GROUP_DASH  = "6,4"
 GROUP_PAD_X    = 16
@@ -527,6 +529,12 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
     return best[1], best[2]
 
 
+def net_key(e, from_side):
+    """Edges with the same key are drawn as one tree with a shared trunk."""
+    net = e.get("net")
+    return (e["from"], net, from_side) if net else None
+
+
 def route_all(spec, blocks_by_id, g):
     """Assign each edge a side and a port position on both of its blocks.
 
@@ -538,7 +546,10 @@ def route_all(spec, blocks_by_id, g):
     Edges carrying explicit `route.points` are skipped entirely: they do not
     occupy a port, because they never use one. Counting them shifted every
     other port on the block and produced visible jogs on wires that had nothing
-    to do with the hand-routed edge."""
+    to do with the hand-routed edge.
+
+    Members of one `net` that leave the same face share a single source port:
+    they are one wire until the router branches them."""
     auto_edges = [
         i for i, e in enumerate(spec["edges"])
         if not (e.get("route") or {}).get("points")
@@ -546,15 +557,23 @@ def route_all(spec, blocks_by_id, g):
 
     side_slots = {}
     edge_sides = {}
+    net_port = {}   # (from, net, side) -> edge index owning the shared port
+    port_owner = {}
     for i in auto_edges:
         e = spec["edges"][i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
         fs, ts = determine_sides(a, b, g, e)
         edge_sides[i] = (fs, ts)
-        side_slots.setdefault((a["id"], fs), []).append(
-            (_side_axis_key(g, b, fs), e["from"], e["to"], i)
-        )
+        key = net_key(e, fs)
+        if key is not None and key in net_port:
+            port_owner[i] = net_port[key]
+        else:
+            if key is not None:
+                net_port[key] = i
+            side_slots.setdefault((a["id"], fs), []).append(
+                (_side_axis_key(g, b, fs), e["from"], e["to"], i)
+            )
         side_slots.setdefault((b["id"], ts), []).append(
             (_side_axis_key(g, a, ts), e["from"], e["to"], i)
         )
@@ -577,7 +596,7 @@ def route_all(spec, blocks_by_id, g):
         fs, ts = edge_sides[i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
-        ia = side_slot_index[((a["id"], fs), i)]
+        ia = side_slot_index[((a["id"], fs), port_owner.get(i, i))]
         ib = side_slot_index[((b["id"], ts), i)]
         from_pt = side_endpoint(g, a, fs, ia, side_counts[(a["id"], fs)])
         to_pt = side_endpoint(g, b, ts, ib, side_counts[(b["id"], ts)])
@@ -820,10 +839,16 @@ def build_svg(spec, theme_name, quiet=False):
             "to_rect": raw_rects[block_index[e["to"]]],
             "from_idx": block_index[e["from"]],
             "to_idx": block_index[e["to"]],
+            "net": net_key(e, fs),
         })
         request_edge.append(idx)
-    searched = route_all_edges(lattice, requests)
+    searched, junctions = route_all_edges(lattice, requests)
     searched_by_edge = dict(zip(request_edge, searched))
+    # Where each net member leaves its tree, in final (post-title) coordinates.
+    junction_by_edge = {
+        idx: (j[0], j[1] + content_y0)
+        for idx, j in zip(request_edge, junctions) if j is not None
+    }
 
     unroutable = []
     rendered_edges = []
@@ -850,6 +875,25 @@ def build_svg(spec, theme_name, quiet=False):
             pts = [(p[0], p[1] + content_y0) for p in pts]
         rendered_edges.append((e, from_pt, to_pt, attrs, pts, edge_ids[idx]))
 
+    # A net member's label belongs on its own branch, past the last point
+    # where any other member of the net leaves the shared trunk; on the trunk
+    # it would sit on wire that every member draws.
+    label_paths = {}
+    for e, *_, pts, eid in rendered_edges:
+        if not e.get("net"):
+            continue
+        own = pts
+        net_junctions = [
+            j for idx, j in junction_by_edge.items()
+            if (spec["edges"][idx]["from"], spec["edges"][idx].get("net"))
+            == (e["from"], e["net"])
+        ]
+        for j in net_junctions:
+            tail = path_after(own, j)
+            if tail and len(tail) >= 2 and tail[0] != tail[-1]:
+                own = tail
+        label_paths[eid] = own
+
     if unroutable and not quiet:
         print(
             "warning: no clear channel for "
@@ -871,7 +915,7 @@ def build_svg(spec, theme_name, quiet=False):
         label = edge_label(e)
         if not label:
             continue
-        mx, my, orient, host_seg = label_anchor(pts, label_cfg_of(e))
+        mx, my, orient, host_seg = label_anchor(label_paths.get(eid, pts), label_cfg_of(e))
         font = 15
         text_w = max(text_width(label, font), font * 0.6)
         text_h = font
@@ -1168,11 +1212,23 @@ def build_svg(spec, theme_name, quiet=False):
         start_attr = ""
         if e.get("dir") == "both":
             start_attr = f' marker-start="url(#{attrs["marker"]}-start)"'
+        # Members of a net overlap along their shared trunk on purpose; the
+        # validator reads data-net to tell that apart from two wires colliding.
+        net_attr = (f' data-net="{esc(e["from"])}/{esc(e["net"])}"'
+                    if e.get("net") else "")
         out.append(f'  <path id="{esc(eid)}" d="{d}" '
                    f'stroke="{attrs["stroke"]}" stroke-width="{attrs["stroke_width"]}" '
                    f'fill="none" marker-end="url(#{attrs["marker"]})"{start_attr}'
                    f'{dash_attr}{mask_attr} data-role="edge" '
-                   f'data-from="{esc(e["from"])}" data-to="{esc(e["to"])}"/>')
+                   f'data-from="{esc(e["from"])}" data-to="{esc(e["to"])}"{net_attr}/>')
+
+    # A dot where a net branches, so a tee reads as a connection and not as
+    # two wires that happen to touch.
+    for idx, (e, *_, attrs, pts, eid) in enumerate(rendered_edges):
+        j = junction_by_edge.get(idx)
+        if j is not None:
+            out.append(f'  <circle cx="{j[0]:.1f}" cy="{j[1]:.1f}" r="{JUNCTION_R}" '
+                       f'fill="{attrs["stroke"]}" data-role="junction"/>')
 
     for eid, label, lx, ly, font, _ in label_infos:
         out.append(f'  <text data-role="edge-label" data-owner="{esc(eid)}" '

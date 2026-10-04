@@ -47,7 +47,7 @@ BLOCK_FIELDS = {
     "group", "w", "h", "side", "cdc_side", "lines", "role",
 }
 EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label", "dir",
-               "from_side", "to_side"}
+               "from_side", "to_side", "net"}
 ROUTE_FIELDS = {"mode", "points"}
 LABEL_FIELDS = {"dx", "dy", "segment", "t"}
 TOP_FIELDS = {
@@ -487,6 +487,7 @@ def validate(spec):
         return errors
 
     edge_pairs = {}
+    net_kinds = {}
     for i, e in enumerate(edges):
         prefix = f"edges[{i}]"
         if not isinstance(e, dict):
@@ -515,6 +516,33 @@ def validate(spec):
         pair = (e.get("from"), e.get("to"))
         if pair[0] in block_ids and pair[1] in block_ids:
             edge_pairs.setdefault(pair, i)
+
+        # A net is one source fanning out to several targets over a shared
+        # trunk, so its members must agree on what the wire is.
+        net = e.get("net")
+        if net is not None:
+            if not isinstance(net, str) or not net:
+                errors.append(f"{prefix}: 'net' must be a non-empty string")
+            else:
+                key = (e.get("from"), net)
+                kind_here = e.get("kind", "generic")
+                first = net_kinds.setdefault(key, (i, kind_here))
+                if first[1] != kind_here:
+                    errors.append(
+                        f"{prefix}: net '{net}' from '{e.get('from')}' mixes kind "
+                        f"'{kind_here}' with '{first[1]}' (edges[{first[0]}]); "
+                        f"one trunk is one kind of wire"
+                    )
+                if e.get("dir") == "both":
+                    errors.append(
+                        f"{prefix}: 'dir: both' cannot be used on a net member; "
+                        f"a shared trunk has one source"
+                    )
+                if (e.get("route") or {}).get("points"):
+                    errors.append(
+                        f"{prefix}: a net member cannot carry 'route.points'; "
+                        f"the router draws the shared trunk"
+                    )
 
         direction = e.get("dir")
         if direction is not None and direction not in VALID_DIRS:

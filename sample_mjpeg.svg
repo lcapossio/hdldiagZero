@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1924" height="512" viewBox="0 0 1924 512" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img">
+  <title>mjpegZero encoder (mjpegzero_enc_top)</title>
+  <style>
+    svg { background:#f8fafc }
+    @media (prefers-color-scheme: dark) {
+      svg { background:#000000 }
+      .hd-dk0 { fill: #e2e8f0 }
+      .hd-dk1 { fill: #9ca3af }
+      .hd-dk2 { fill: #d9f99d }
+      .hd-dk3 { fill: #93c5fd }
+      .hd-dk4 { fill: #5eead4 }
+      .hd-dk5 { fill: #d8b4fe }
+      .hd-dk6 { fill: #fbbf24 }
+      .hd-dk7 { fill: #000000; stroke: #e2e8f0 }
+      .hd-dk8 { fill: #000000 }
+      .hd-dk9 { fill: #374151; stroke: #9ca3af }
+      .hd-dk10 { fill: #172554; stroke: #60A5FA }
+      .hd-dk11 { fill: #ffffff }
+      .hd-dk12 { fill: #052E16; stroke: #4ADE80 }
+      .hd-dk13 { fill: #451A03; stroke: #FBBF24 }
+      .hd-dk14 { stroke: #d9f99d }
+      .hd-dk15 { stroke: #9ca3af }
+      .hd-dk16 { stroke: #93c5fd }
+      .hd-dk17 { stroke: #fbbf24 }
+      .hd-dk18 { fill: #0f172a; stroke: #475569 }
+    }
+  </style>
+  <defs>
+    <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1f2937" class="hd-dk0"/></marker>
+    <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#374151" class="hd-dk1"/></marker>
+    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#5C5C00" class="hd-dk2"/></marker>
+    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#0D47A1" class="hd-dk3"/></marker>
+    <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#00796B" class="hd-dk4"/></marker>
+    <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#6A1B9A" class="hd-dk5"/></marker>
+    <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#B45309" class="hd-dk6"/></marker>
+    <marker id="ah-open" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.5,0.5 L0.5,5.5 L8,3 z" fill="#f8fafc" stroke="#1f2937" stroke-width="1" class="hd-dk7"/></marker>
+  </defs>
+  <rect width="1924" height="512" fill="#f8fafc" id="_canvas_bg" class="hd-dk8"/>
+  <text x="826.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#1f2937" letter-spacing="0.2" class="hd-dk0">mjpegZero encoder (mjpegzero_enc_top)</text>
+  <rect id="video_in" x="36" y="66" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
+  <text data-role="block-label" data-owner="video_in" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk0">Video in</text>
+  <text data-role="block-label" data-owner="video_in" x="146" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk0">16b YUYV / 24b RGB</text>
+  <rect id="rgb2yuv" x="376" y="66" width="220" height="90" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
+  <text data-role="block-label" data-owner="rgb2yuv" x="486" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">rgb_to_ycbcr</text>
+  <text data-role="block-label" data-owner="rgb2yuv" x="486" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">only if RGB_INPUT=1</text>
+  <rect id="ibuf" x="716" y="66" width="220" height="90" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
+  <text data-role="block-label" data-owner="ibuf" x="826" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">input_buffer</text>
+  <text data-role="block-label" data-owner="ibuf" x="826" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">YUYV to 8x8 blocks</text>
+  <rect id="dct" x="1056" y="66" width="220" height="90" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
+  <text data-role="block-label" data-owner="dct" x="1166" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">dct_2d</text>
+  <text data-role="block-label" data-owner="dct" x="1166" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">row/column 1-D DCT</text>
+  <rect id="quant" x="1396" y="66" width="220" height="90" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
+  <text data-role="block-label" data-owner="quant" x="1506" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">quantizer</text>
+  <text data-role="block-label" data-owner="quant" x="1506" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">reciprocal multiply</text>
+  <rect id="host" x="36" y="226" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
+  <text data-role="block-label" data-owner="host" x="146" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk0">Host</text>
+  <text data-role="block-label" data-owner="host" x="146" y="285" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk0">AXI4-Lite master</text>
+  <rect id="regs" x="376" y="226" width="220" height="90" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.4" rx="8" data-role="block" class="hd-dk12"/>
+  <text data-role="block-label" data-owner="regs" x="486" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">axi4_lite_regs</text>
+  <text data-role="block-label" data-owner="regs" x="486" y="285" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">CTRL / QUALITY / STATUS</text>
+  <rect id="fsm" x="716" y="226" width="560" height="90" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.4" rx="8" data-role="block" class="hd-dk12"/>
+  <text data-role="block-label" data-owner="fsm" x="996" y="261" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937" class="hd-dk11">frame control</text>
+  <text data-role="block-label" data-owner="fsm" x="996" y="276" text-anchor="middle" font-size="14" font-weight="500" fill="#1f2937" class="hd-dk11">IDLE &gt; QWAIT &gt; RUN &gt; DRAIN</text>
+  <text data-role="block-label" data-owner="fsm" x="996" y="291" text-anchor="middle" font-size="14" font-weight="500" fill="#1f2937" class="hd-dk11">&lt;= HUFF_BANKS blocks in flight</text>
+  <rect id="jpeg_out" x="36" y="386" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
+  <text data-role="block-label" data-owner="jpeg_out" x="146" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk0">JPEG out</text>
+  <text data-role="block-label" data-owner="jpeg_out" x="146" y="445" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk0">8b, no tready</text>
+  <rect id="jfif" x="376" y="386" width="220" height="90" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
+  <text data-role="block-label" data-owner="jfif" x="486" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">jfif_writer</text>
+  <text data-role="block-label" data-owner="jfif" x="486" y="445" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">headers + scan + EOI</text>
+  <rect id="packer" x="716" y="386" width="220" height="90" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
+  <text data-role="block-label" data-owner="packer" x="826" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">bitstream_packer</text>
+  <text data-role="block-label" data-owner="packer" x="826" y="445" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">FF 00 stuffing</text>
+  <rect id="huff" x="1056" y="386" width="220" height="90" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
+  <text data-role="block-label" data-owner="huff" x="1166" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">huffman_encoder</text>
+  <text data-role="block-label" data-owner="huff" x="1166" y="445" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">std DC/AC tables</text>
+  <rect id="zigzag" x="1396" y="386" width="220" height="90" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
+  <text data-role="block-label" data-owner="zigzag" x="1506" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937" class="hd-dk11">zigzag_reorder</text>
+  <text data-role="block-label" data-owner="zigzag" x="1506" y="445" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85" class="hd-dk11">double-buffered</text>
+  <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
+    <rect width="1924" height="512" fill="#ffffff"/>
+    <rect x="291.1" y="86.0" width="49.9" height="19.0" fill="#000000"/>
+    <rect x="619.8" y="86.0" width="72.4" height="19.0" fill="#000000"/>
+    <rect x="985.7" y="86.0" width="20.7" height="19.0" fill="#000000"/>
+    <rect x="1321.5" y="86.0" width="29.0" height="19.0" fill="#000000"/>
+    <rect x="1548.7" y="255.5" width="29.0" height="19.0" fill="#000000"/>
+    <rect x="1321.5" y="406.0" width="29.0" height="19.0" fill="#000000"/>
+    <rect x="959.2" y="406.0" width="73.6" height="19.0" fill="#000000"/>
+    <rect x="624.0" y="406.0" width="64.0" height="19.0" fill="#000000"/>
+    <rect x="284.0" y="406.0" width="64.0" height="19.0" fill="#000000"/>
+    <rect x="280.6" y="246.0" width="70.7" height="19.0" fill="#000000"/>
+    <rect x="644.0" y="261.0" width="24.0" height="19.0" fill="#000000"/>
+    <rect x="634.0" y="231.0" width="44.0" height="19.0" fill="#000000"/>
+    <rect x="880.7" y="174.0" width="60.7" height="19.0" fill="#000000"/>
+    <rect x="1209.0" y="189.0" width="47.3" height="19.0" fill="#000000"/>
+    <rect x="669.4" y="334.0" width="113.2" height="19.0" fill="#000000"/>
+    <rect x="832.0" y="347.5" width="35.7" height="19.0" fill="#000000"/>
+    <rect x="1049.4" y="349.0" width="63.2" height="19.0" fill="#000000"/>
+  </mask>
+  <path id="edge_video_in_to_rgb2yuv" d="M 256.0,111.0 L 376.0,111.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="video_in" data-to="rgb2yuv" class="hd-dk14"/>
+  <path id="edge_rgb2yuv_to_ibuf" d="M 596.0,111.0 L 716.0,111.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rgb2yuv" data-to="ibuf" class="hd-dk14"/>
+  <path id="edge_ibuf_to_dct" d="M 936.0,111.0 L 1056.0,111.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ibuf" data-to="dct" class="hd-dk15"/>
+  <path id="edge_dct_to_quant" d="M 1276.0,111.0 L 1396.0,111.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="dct" data-to="quant" class="hd-dk15"/>
+  <path id="edge_quant_to_zigzag" d="M 1542.7,156.0 L 1542.7,374.0 L 1506.0,374.0 L 1506.0,386.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="quant" data-to="zigzag" class="hd-dk15"/>
+  <path id="edge_zigzag_to_huff" d="M 1396.0,431.0 L 1276.0,431.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="zigzag" data-to="huff" class="hd-dk15"/>
+  <path id="edge_huff_to_packer" d="M 1056.0,431.0 L 936.0,431.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="huff" data-to="packer" class="hd-dk15"/>
+  <path id="edge_packer_to_jfif" d="M 716.0,431.0 L 596.0,431.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="packer" data-to="jfif" class="hd-dk14"/>
+  <path id="edge_jfif_to_jpeg_out" d="M 376.0,431.0 L 256.0,431.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="jfif" data-to="jpeg_out" class="hd-dk14"/>
+  <path id="edge_host_to_regs" d="M 256.0,271.0 L 376.0,271.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="host" data-to="regs" class="hd-dk16"/>
+  <path id="edge_regs_to_fsm" d="M 596.0,286.0 L 716.0,286.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="regs" data-to="fsm" class="hd-dk17"/>
+  <path id="edge_fsm_to_regs" d="M 716.0,256.0 L 596.0,256.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="regs" class="hd-dk17"/>
+  <path id="edge_fsm_to_ibuf" d="M 996.0,226.0 L 996.0,168.0 L 826.0,168.0 L 826.0,156.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="ibuf" data-net="fsm/seq" class="hd-dk17"/>
+  <path id="edge_fsm_to_quant" d="M 996.0,226.0 L 996.0,214.0 L 1469.3,214.0 L 1469.3,156.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="quant" data-net="fsm/seq" class="hd-dk17"/>
+  <path id="edge_fsm_to_jfif" d="M 996.0,316.0 L 996.0,328.0 L 626.0,328.0 L 626.0,374.0 L 486.0,374.0 L 486.0,386.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="jfif" data-net="fsm/seq" class="hd-dk17"/>
+  <path id="edge_fsm_to_packer" d="M 996.0,316.0 L 996.0,328.0 L 826.0,328.0 L 826.0,386.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="packer" data-net="fsm/seq" class="hd-dk17"/>
+  <path id="edge_fsm_to_huff" d="M 996.0,316.0 L 996.0,374.0 L 1166.0,374.0 L 1166.0,386.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="huff" data-net="fsm/seq" class="hd-dk17"/>
+  <circle cx="996.0" cy="214.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
+  <circle cx="826.0" cy="328.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
+  <circle cx="996.0" cy="328.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
+  <text data-role="edge-label" data-owner="edge_video_in_to_rgb2yuv" x="316.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16/24b</text>
+  <text data-role="edge-label" data-owner="edge_rgb2yuv_to_ibuf" x="656.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">AXI-S 16b</text>
+  <text data-role="edge-label" data-owner="edge_ibuf_to_dct" x="996.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">8b</text>
+  <text data-role="edge-label" data-owner="edge_dct_to_quant" x="1336.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16b</text>
+  <text data-role="edge-label" data-owner="edge_quant_to_zigzag" x="1563.2" y="270.2" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16b</text>
+  <text data-role="edge-label" data-owner="edge_zigzag_to_huff" x="1336.0" y="420.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16b</text>
+  <text data-role="edge-label" data-owner="edge_huff_to_packer" x="996.0" y="420.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">code + len</text>
+  <text data-role="edge-label" data-owner="edge_packer_to_jfif" x="656.0" y="420.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">AXI-S 8b</text>
+  <text data-role="edge-label" data-owner="edge_jfif_to_jpeg_out" x="316.0" y="420.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">AXI-S 8b</text>
+  <text data-role="edge-label" data-owner="edge_host_to_regs" x="316.0" y="260.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">AXI-L 32b</text>
+  <text data-role="edge-label" data-owner="edge_regs_to_fsm" x="656.0" y="275.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">ctrl</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_regs" x="656.0" y="245.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">status</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_ibuf" x="911.0" y="188.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">blk_start</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_quant" x="1232.7" y="203.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">quality</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_jfif" x="726.0" y="348.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">frame start/done</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_packer" x="849.8" y="362.2" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">flush</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_huff" x="1081.0" y="363.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">DC reset</text>
+  <rect id="legend_card" x="1668" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend" class="hd-dk18"/>
+  <text x="1788" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4" class="hd-dk0">Functions</text>
+  <rect x="1682" y="86" width="22" height="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.2" rx="2" class="hd-dk10"/>
+  <text x="1714" y="98" font-size="13" fill="#1f2937" class="hd-dk0">Pixels to coefficients</text>
+  <rect x="1682" y="108" width="22" height="14" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.2" rx="2" class="hd-dk12"/>
+  <text x="1714" y="120" font-size="13" fill="#1f2937" class="hd-dk0">Control plane</text>
+  <rect x="1682" y="130" width="22" height="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="2" class="hd-dk13"/>
+  <text x="1714" y="142" font-size="13" fill="#1f2937" class="hd-dk0">Entropy coding to JFIF</text>
+  <text x="1788" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4" class="hd-dk0">Connection styles</text>
+  <path id="legend-arrow-axi-stream" d="M 1682,189.0 L 1724,189.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" class="hd-dk14"/>
+  <text x="1734" y="194" font-size="13" fill="#1f2937" class="hd-dk0">AXI-Stream</text>
+  <path id="legend-arrow-generic" d="M 1682,211.0 L 1724,211.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" class="hd-dk15"/>
+  <text x="1734" y="216" font-size="13" fill="#1f2937" class="hd-dk0">Generic / discrete</text>
+  <path id="legend-arrow-axi-lite" d="M 1682,233.0 L 1724,233.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" class="hd-dk16"/>
+  <text x="1734" y="238" font-size="13" fill="#1f2937" class="hd-dk0">AXI4-Lite control</text>
+  <path id="legend-arrow-control" d="M 1682,255.0 L 1724,255.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" class="hd-dk17"/>
+  <text x="1734" y="260" font-size="13" fill="#1f2937" class="hd-dk0">Control / sequencing</text>
+</svg>

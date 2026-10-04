@@ -143,6 +143,9 @@ edges enter via different sides. Rare with the default renderer.
 Two edges occupy the same visible horizontal or vertical run. Move one edge
 into a different gutter, or reroute it around the shared corridor. If the two
 edges represent the same bus, merge them into one higher-level bus edge.
+Members of one `net` share their trunk by design (`data-net` in the SVG), so
+OVERLAP, SPACING, PORT, LOOP and ARROW_CROSSING are not reported between
+them.
 
 ### BITWIDTH
 The edge has no `width` in the JSON. Add it. For protocols, a string is

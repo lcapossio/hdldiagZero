@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### Diagram language
+
+- `theme: "auto"` (and `--theme auto`): one SVG that follows the viewer's
+  `prefers-color-scheme`. It is the light render plus a stylesheet that turns
+  each themed colour into its dark value, built by rendering both themes and
+  merging them, so it can never drift from `light` / `dark`. Viewers without
+  CSS show light. SKILL.md now makes `auto` the default for README output,
+  where a fixed theme is a black slab in light mode or a glare in dark mode.
+- `control` edge kind (amber dashed) for controller-to-stage sequencing, so a
+  frame FSM's start / flush / select wires read apart from the datapath.
+  SKILL.md now says to keep that fan-out instead of hiding it as control
+  clutter.
+- `net` on edges: a fan-out drawn as one tree. Members share a source port and
+  trunk; later members branch off the tree wherever it is cheapest (a
+  multi-start search over the same lattice), with a junction dot at each
+  branch and each label on its own branch.
+- `roles` + block `role`: colour by function. In a single-clock design every
+  block shared one domain colour, which told the reader nothing; the legend
+  lists roles under *Functions* and drops a domain only role blocks use.
+- SVGs carry `role="img"` and a `<title>`, the accessible name of a README
+  `<img>`.
+
+### Hints
+
+- `CHAIN_WRAP`: a pipeline of four or more stages wrapped row-major leaves one
+  link running back across the drawing; the hint suggests the U-turn layout,
+  which SKILL.md now recommends.
+- `SINGLE_DOMAIN`: one clock domain colours every block; suggests `roles`.
+
+### Fixes
+
+- `dir: "both"` referenced `ah-*-start` markers that were never defined, so
+  the start arrowhead was silently missing. They are now emitted (with
+  `orient="auto-start-reverse"`) for the kinds a bidirectional edge uses.
+
 ### Routing
 
 - Replaced the single-bend Manhattan router with an obstacle-aware search

@@ -173,6 +173,7 @@ borders freely and the validator excludes `group_*` rects from its block list.
 | `from_side` | string     | optional | Force which face of the **source** block this wire leaves (`left`, `right`, `top`, `bottom`). Names a face, not a coordinate - the router still finds the path. |
 | `to_side`   | string     | optional | Same for the face of the **target** block it enters. |
 | `dir`   | string        | optional | `"forward"` (default) draws one arrowhead; `"both"` draws a head at each end for a bus that carries traffic both ways. |
+| `net`   | string        | optional | Fan-out id. Edges from one block with the same `net` are drawn as one tree: a shared trunk from a single port, branching to each target. See *edges[].net*. |
 | `label` | string \| object | optional | A **string** is the text to draw (max 48 chars), replacing the kind prefix + `width`. An **object** is a placement override; see *edges[].label*. |
 | `route` | object        | optional | Escape hatch. See *edges[].route* - you should not need it. |
 
@@ -193,6 +194,26 @@ badly - typically one wire crossing another on the way out of a busy block.
 It is the right tool for nudging a single wire: moving the block instead
 re-routes *every* wire attached to it. Setting only one of the two leaves the
 other end to geometry, which is usually what you want.
+
+### edges[].net
+
+One controller driving several stages is one fan-out, not five wires. Give
+those edges a shared `net` and the router draws a trunk from one port on the
+source, branching (with a junction dot) wherever each target is cheapest to
+reach. Each member keeps its own `to`, label and arrowhead; its label sits on
+its own branch, not on the shared trunk.
+
+Members must share `from` and `kind`, and cannot use `dir: "both"` or
+`route.points`. Members that leave different faces of the source form one
+tree per face, so pin the face with `from_side` - for a controller between
+two pipeline rows, `"top"` for the stages above and `"bottom"` for the stages
+below. `to_side` on each member picks the face it enters.
+
+```json
+{"from": "fsm", "to": "ibuf",   "kind": "control", "net": "seq", "from_side": "top",    "to_side": "bottom", "label": "blk_start"},
+{"from": "fsm", "to": "quant",  "kind": "control", "net": "seq", "from_side": "top",    "to_side": "bottom", "label": "quality"},
+{"from": "fsm", "to": "packer", "kind": "control", "net": "seq", "from_side": "bottom", "to_side": "top",    "label": "flush"}
+```
 
 ### edges[].route
 

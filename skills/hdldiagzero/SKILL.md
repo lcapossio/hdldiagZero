@@ -44,7 +44,7 @@ Read references only when needed:
 
 4. Assign clock domains from ports, constraints, PLL/MMCM outputs, transceivers, or CDC primitives. Omit unknown frequencies; do not invent `? MHz`. Use `domain_b` only for blocks whose architectural purpose is CDC; otherwise use a `cdc` edge. When the whole design runs on one clock, colour by function instead: declare `roles` (e.g. datapath / control) and set `role` on each block (`SINGLE_DOMAIN` hint).
 
-5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string. Use `control` for sequencing from a controller/FSM to the stages it drives (start, flush, enable, table select), so it reads apart from the data path.
+5. Classify connections from actual ports: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, or `generic`. Read widths from declarations; for parametric widths, use the parameter name string. Use `control` for sequencing from a controller/FSM to the stages it drives (start, flush, enable, table select), so it reads apart from the data path. Give a controller's fan-out one `net` id so it draws as a shared trunk with branches instead of parallel wires, and pin the trunk's face with `from_side`.
 
 6. Write JSON. Place blocks; the renderer routes the wires. Never write `route.points` - the router searches the free channels between blocks and goes around obstacles on its own, so hand-picked coordinates only make the drawing worse and go stale on the next edit.
 
