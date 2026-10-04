@@ -18,7 +18,7 @@ before calling the renderer.
 - Top level is an object; `blocks` is a non-empty list; `edges` is a list.
 - Unknown fields are rejected at every level (top, `grid`, `domains[*]`,
   `blocks[*]`, `edges[*]`).
-- `theme` is `"light"` or `"dark"` if present.
+- `theme` is `"light"`, `"dark"` or `"auto"` if present.
 - `title` and `top` are strings if present.
 
 **Domains**
@@ -53,8 +53,9 @@ before calling the renderer.
   edge-placed external blocks so arrows connect to the inward-facing side.
 - An `external: true` block may set `domain` (it keeps its dashed off-chip
   border while taking the domain's fill). It may not set `domain_b`.
-- A non-external block must set `domain`, and that domain must be declared
-  in `domains`.
+- A non-external block must set `domain` or `role` (or both), and each must
+  be declared in `domains` / `roles`. `role` is not allowed on external
+  blocks or together with `domain_b`.
 - `domain_b` (if set on a non-external block) must reference a declared
   domain that is **different** from `domain`.
 - `group` (if set on a block) must reference a key in the top-level `groups`
@@ -87,6 +88,8 @@ before calling the renderer.
   rejected; insert an orthogonal waypoint instead.
 - `label.dx` and `label.dy` are numeric; `label.segment` is int; `label.t` is
   in `[0, 1]`.
+- `net` is a non-empty string. Members of one `(from, net)` share a `kind`
+  and use neither `dir: "both"` nor `route.points`.
 
 **Grid**
 - All keys are known (`cell_w`, `cell_h`, `gutter_x`, `gutter_y`, `margin`).
