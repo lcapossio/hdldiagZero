@@ -201,7 +201,8 @@ def text_bbox(elem):
                 pass
     anchor = elem.get("text-anchor", "start")
     bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
-    width = max(text_width(s, font, bold=bold), font * 0.6)
+    mono = "monospace" in (elem.get("font-family", "") or "")
+    width = max(text_width(s, font, bold=bold, mono=mono), font * 0.6)
     height = font
     if anchor == "middle":
         x -= width / 2

@@ -39,6 +39,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | Field     | Type   | Required  | Description |
 |-----------|--------|-----------|-------------|
 | `title`   | string | optional  | Title rendered at top-center. |
+| `subtitle` | string | optional | One line under the title in muted type: block order, clocking, languages - context a reader needs before the blocks. |
+| `notes`   | string[] | optional | Footnote lines under the drawing (and under the legend), in muted italics. For caveats that belong to no single block, such as "output has no backpressure". The canvas widens to fit. |
 | `top`     | string | optional  | Informational; identifies the top module. |
 | `theme`   | string | optional  | `"light"` (default), `"dark"`, or `"auto"`. `auto` draws the light theme and adds a `prefers-color-scheme: dark` stylesheet that switches it to the dark theme, so one SVG suits both GitHub themes; viewers without CSS show light. |
 | `legend`  | bool \| string | optional | `true` / `"right"` (default), `false` / `"none"` to hide, or `"compact"` to show only clock-domain colors. |
@@ -68,6 +70,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `sublabel` | string  | optional  | Terse italic line under the label. |
 | `lines`    | string[] | optional | Explicit compact label lines. When present, this is the complete block text and `label` / `sublabel` are ignored. Set only one text model per block. |
 | `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true` or `role` is set. |
+| `optional` | boolean | optional  | Block exists only under a generate / parameter (e.g. `RGB_INPUT=1`). Draws a tight dotted border and adds an *Optional (generate)* row to the legend. Not valid on `external` blocks. |
+| `mono`     | boolean | optional  | Sets the block's name (first `lines` entry, or `label`) in monospace so it reads as the RTL module identifier. Use it on blocks named after a module; leave functional names ("frame control", "Host") proportional. |
 | `role`     | string  | optional  | Role key from `roles`. Fills the block by function instead of by domain. Not valid on `external` blocks or together with `domain_b`. |
 | `domain_b` | string  | optional  | Internal CDC blocks only; renders a split fill. Must be a declared domain **different** from `domain`. |
 | `cdc_side` | string  | optional  | CDC blocks only: side occupied by `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` occupies the opposite half. Match this to the physical position of neighboring blocks that consume each clock. |

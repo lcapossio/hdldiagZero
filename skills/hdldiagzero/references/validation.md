@@ -19,7 +19,8 @@ before calling the renderer.
 - Unknown fields are rejected at every level (top, `grid`, `domains[*]`,
   `blocks[*]`, `edges[*]`).
 - `theme` is `"light"`, `"dark"` or `"auto"` if present.
-- `title` and `top` are strings if present.
+- `title`, `subtitle` and `top` are strings if present. `notes` is a
+  non-empty list of non-empty strings.
 
 **Domains**
 - Each domain entry is an object with only `freq_mhz` / `color` / `border`.
@@ -49,6 +50,9 @@ before calling the renderer.
   `label` / `sublabel` are ignored.
 - `external` must be a real JSON boolean if present (string `"false"` and
   int `0` both fail).
+- `optional` and `mono` are JSON booleans. `optional` is not allowed on
+  external blocks (their border is already dashed). A `mono` name is measured
+  at monospace width when checking that it fits.
 - `side`, when present, is one of `left`, `right`, `top`, `bottom`. Use it on
   edge-placed external blocks so arrows connect to the inward-facing side.
 - An `external: true` block may set `domain` (it keeps its dashed off-chip

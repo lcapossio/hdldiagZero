@@ -61,6 +61,13 @@ CDC_DASH    = "6,3"
 CONTROL_DASH = "5,4"
 JUNCTION_R  = 3.5
 EXTERNAL_DASH = "7,4"
+# Optional blocks (generate-if / parameter-gated) get a tighter dash than
+# external ports so the two read apart.
+OPTIONAL_DASH = "3,3"
+MONO_STACK = ("ui-monospace, SFMono-Regular, Menlo, Consolas, "
+              "'Liberation Mono', monospace")
+SUBTITLE_H = 24
+NOTE_STEP  = 18
 GROUP_DASH  = "6,4"
 GROUP_PAD_X    = 16
 GROUP_PAD_TOP  = 28
@@ -759,7 +766,12 @@ def build_svg(spec, theme_name, quiet=False):
 
     max_col = max(b["col"] for b in blocks)
     max_row = max(b["row"] for b in blocks)
+    # Header: title, then an optional one-line subtitle under it.
     title_h = 30 if spec.get("title") else 0
+    subtitle_y = title_h + 17
+    if spec.get("subtitle"):
+        title_h += SUBTITLE_H
+    has_optional = any(b.get("optional") for b in blocks)
     used_kinds = []
     seen = set()
     for e in spec.get("edges", []):
@@ -775,6 +787,8 @@ def build_svg(spec, theme_name, quiet=False):
         legend_sections.append(len(legend_domains))
     if used_roles:
         legend_sections.append(len(used_roles))
+    if has_optional:
+        legend_sections.append(1)
     if used_kinds and legend_mode != "compact":
         legend_sections.append(len(used_kinds))
     has_legend = legend_mode != "none" and bool(legend_sections)
@@ -975,6 +989,17 @@ def build_svg(spec, theme_name, quiet=False):
         content_bottom = max(content_bottom, y2)
     # Round up so the canvas dims stay integers and always fully enclose the
     # (possibly fractional) content extents.
+    # Notes are a footnote under everything else, legend card included, and
+    # the canvas widens if one runs past the drawing.
+    notes = spec.get("notes") or []
+    notes_y0 = 0
+    if notes:
+        if has_legend:
+            content_bottom = max(content_bottom, title_h + LEGEND_PAD_OUTER + legend_h)
+        notes_y0 = content_bottom + 30
+        content_bottom = notes_y0 + NOTE_STEP * (len(notes) - 1) + 4
+        widest = max(text_width(n, 13) for n in notes)
+        content_right = max(content_right, g["margin"] + widest - legend_area_w)
     canvas_w = math.ceil(max(grid_w, content_right + g["margin"]) + legend_area_w)
     canvas_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
 
@@ -1051,6 +1076,10 @@ def build_svg(spec, theme_name, quiet=False):
         out.append(f'  <text x="{grid_w/2:.1f}" y="24" text-anchor="middle" '
                    f'font-size="21" font-weight="600" fill="{theme["ink"]}" '
                    f'letter-spacing="0.2">{esc(spec["title"])}</text>')
+    if spec.get("subtitle"):
+        out.append(f'  <text x="{grid_w/2:.1f}" y="{subtitle_y}" text-anchor="middle" '
+                   f'font-size="14" fill="{theme["ink_soft"]}">'
+                   f'{esc(spec["subtitle"])}</text>')
 
     # Background regions. Bands and lanes share geometry; lanes are just
     # domain-colored regions with a generated domain label.
@@ -1139,11 +1168,15 @@ def build_svg(spec, theme_name, quiet=False):
             fill = d.get("color", "#cccccc")
             border_color = d.get("border", theme["border"])
             text_fill = text_color_for(fill)
+        if b.get("optional"):
+            dash_attr = f' stroke-dasharray="{OPTIONAL_DASH}"'
         out.append(f'  <rect id="{esc(b["id"])}" x="{x:.0f}" y="{y:.0f}" '
                    f'width="{w}" height="{h}" fill="{fill}" '
                    f'stroke="{border_color}" stroke-width="1.4" '
                    f'rx="{BLOCK_RX}"{dash_attr} data-role="block"/>')
         cx = x + w / 2
+        # The module name in monospace, so it reads as the RTL identifier.
+        mono_attr = f' font-family="{MONO_STACK}"' if b.get("mono") else ""
         explicit_lines = b.get("lines")
         if explicit_lines:
             lines = block_label_lines(b)
@@ -1154,13 +1187,16 @@ def build_svg(spec, theme_name, quiet=False):
             step = 17 if len(lines) == 2 else 15
             total_h = step * (len(lines) - 1)
             start_y = y + h / 2 - total_h / 2 + 5
+            # The first line is the block's name; the rest are detail, set
+            # lighter so the name still reads first in a dense block.
             for i, line in enumerate(lines):
-                weight = "600" if i == 0 else "500"
+                style = (f'font-weight="700"{mono_attr}' if i == 0
+                         else 'font-weight="400" opacity="0.85"')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{start_y + i * step:.0f}" '
                            f'text-anchor="middle" font-size="{font}" '
-                           f'font-weight="{weight}" fill="{text_fill}">'
+                           f'{style} fill="{text_fill}">'
                            f'{esc(line)}</text>')
         else:
             label = b.get("label", b["id"])
@@ -1171,8 +1207,8 @@ def build_svg(spec, theme_name, quiet=False):
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy_main:.0f}" '
-                           f'text-anchor="middle" font-size="18" font-weight="600" '
-                           f'fill="{text_fill}">{esc(label)}</text>')
+                           f'text-anchor="middle" font-size="18" font-weight="600"'
+                           f'{mono_attr} fill="{text_fill}">{esc(label)}</text>')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy_sub:.0f}" '
@@ -1185,8 +1221,8 @@ def build_svg(spec, theme_name, quiet=False):
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy:.0f}" '
-                           f'text-anchor="middle" font-size="18" font-weight="600" '
-                           f'fill="{text_fill}">{esc(lines[0])}</text>')
+                           f'text-anchor="middle" font-size="18" font-weight="600"'
+                           f'{mono_attr} fill="{text_fill}">{esc(lines[0])}</text>')
 
     if label_infos:
         out.append('  <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">')
@@ -1265,6 +1301,11 @@ def build_svg(spec, theme_name, quiet=False):
             swatch_sections.append(("Functions", [
                 (roles[r], roles[r].get("label") or r) for r in used_roles
             ]))
+        if has_optional:
+            swatch_sections.append(("Blocks", [
+                ({"color": theme["bg"], "border": theme["ink_soft"],
+                  "dash": OPTIONAL_DASH}, "Optional (generate)"),
+            ]))
         for n, (header, rows) in enumerate(swatch_sections):
             if n:
                 cur_y += LEGEND_SECTION_GAP
@@ -1278,7 +1319,9 @@ def build_svg(spec, theme_name, quiet=False):
                     f'width="{LEGEND_SWATCH_W}" height="{LEGEND_SWATCH_H}" '
                     f'fill="{info.get("color", "#cccccc")}" '
                     f'stroke="{info.get("border", theme["border"])}" '
-                    f'stroke-width="1.2" rx="2"/>'
+                    f'stroke-width="1.2" rx="2"'
+                    + (f' stroke-dasharray="{info["dash"]}"' if info.get("dash") else "")
+                    + '/>'
                 )
                 out.append(
                     f'  <text x="{sw_x + LEGEND_SWATCH_W + 10}" '
@@ -1321,6 +1364,11 @@ def build_svg(spec, theme_name, quiet=False):
                     f'{esc(descriptions.get(k, k))}</text>'
                 )
                 cur_y += LEGEND_ROW_H
+
+    for i, note in enumerate(notes):
+        out.append(f'  <text x="{g["margin"]}" y="{notes_y0 + i * NOTE_STEP:.0f}" '
+                   f'font-size="13" font-style="italic" fill="{theme["ink_soft"]}" '
+                   f'data-role="note">{esc(note)}</text>')
 
     out.append('</svg>')
     return out

@@ -146,6 +146,8 @@ Dark mode:
 - **WCAG-style text contrast**: block text auto-flips between light and dark by relative-luminance contrast so labels read on every fill, including CDC gradients.
 - **Light, dark and auto themes** (`theme` in the JSON or `--theme` on the CLI). Dark mode uses pure black canvas with brightened accent colors for arrows, labels, and external blocks. `auto` is one SVG that follows the viewer's `prefers-color-scheme` - the right choice for a README, which GitHub shows in both themes.
 - **Edge bitwidth labels** at the bend midpoint, with a subtle pill mask so the line doesn't pierce the text.
+- **Optional blocks and module names**: `optional: true` draws a dotted border for generate/parameter-gated blocks (with a legend row); `mono: true` sets the module name in monospace. In a multi-line block the first line is the name and the rest are set lighter.
+- **Subtitle and notes**: a `subtitle` line under the title and `notes` footnotes under the drawing, for design-wide context and caveats.
 - **Fan-out nets** (`net` on edges): one controller driving several stages draws as a shared trunk from a single port with junction dots at each branch, not as parallel wires; the router finds the branch points.
 - **Bidirectional edges** (`dir: "both"`) and repeated connections between the same pair of blocks, for request/response bus pairs.
 - **Spec validator** (`validate_spec.py`, also run automatically by `render.py`) predicts the rendered geometry from the JSON: it rejects blocks that would overlap on the canvas and labels that would not fit inside their block, on top of the structural checks.

@@ -44,14 +44,14 @@ LANE_FIELDS = {"rows", "cols"}
 BAND_FIELDS = {"label", "rows", "cols", "color", "border"}
 BLOCK_FIELDS = {
     "id", "label", "sublabel", "domain", "domain_b", "external", "row", "col",
-    "group", "w", "h", "side", "cdc_side", "lines", "role",
+    "group", "w", "h", "side", "cdc_side", "lines", "role", "optional", "mono",
 }
 EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label", "dir",
                "from_side", "to_side", "net"}
 ROUTE_FIELDS = {"mode", "points"}
 LABEL_FIELDS = {"dx", "dy", "segment", "t"}
 TOP_FIELDS = {
-    "title", "top", "theme", "legend", "grid", "domains", "roles",
+    "title", "subtitle", "notes", "top", "theme", "legend", "grid", "domains", "roles",
     "groups", "lanes", "bands", "blocks", "edges",
 }
 
@@ -93,9 +93,15 @@ def validate(spec):
     _check_unknown_keys(spec, TOP_FIELDS, "spec", errors)
 
     # title / top
-    for f in ("title", "top"):
+    for f in ("title", "subtitle", "top"):
         if f in spec and not isinstance(spec[f], str):
             errors.append(f"{f}: must be a string")
+    notes = spec.get("notes")
+    if notes is not None and not (
+        isinstance(notes, list) and notes
+        and all(isinstance(n, str) and n.strip() for n in notes)
+    ):
+        errors.append("notes: must be a non-empty list of non-empty strings")
 
     # theme
     theme = spec.get("theme")
@@ -397,6 +403,18 @@ def validate(spec):
                     f"(got {type(ext_raw).__name__} = {ext_raw!r})"
                 )
             external = bool(ext_raw)
+
+        for f in ("optional", "mono"):
+            if f in b and not isinstance(b[f], bool):
+                errors.append(
+                    f"{prefix}: '{f}' must be a JSON boolean "
+                    f"(got {type(b[f]).__name__} = {b[f]!r})"
+                )
+        if b.get("optional") is True and external:
+            errors.append(
+                f"{prefix}: 'optional' does not apply to external blocks; their "
+                f"border is already dashed"
+            )
 
         domain = b.get("domain")
         domain_b = b.get("domain_b")
@@ -717,8 +735,8 @@ def _check_block_geometry(spec):
     for b in usable:
         x1, _, x2, _ = rects[b["id"]]
         avail = (x2 - x1) - LABEL_FIT_PAD
-        for text, font, bold in block_label_layout(b):
-            w = text_width(text, font, bold=bold)
+        for text, font, bold, mono in block_label_layout(b):
+            w = text_width(text, font, bold=bold, mono=mono)
             if w > avail:
                 errors.append(
                     f"block '{b['id']}': label {text!r} needs {w:.0f}px but the "

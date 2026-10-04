@@ -43,11 +43,17 @@ GLYPH_ADVANCE_DEFAULT = 556  # unknown / non-ASCII glyph: a typical lowercase ad
 # (weight 600/700) need so their overflow check isn't optimistic.
 BOLD_WIDTH_RATIO = 1.06
 
+# Monospace faces (Consolas, Menlo, DejaVu Sans Mono) advance ~0.6 em per
+# glyph whatever the weight; the proportional table would under-measure them.
+MONO_ADVANCE = 0.6
+
 EPS = 1e-6
 
 
-def text_width(s, font_size, bold=False):
+def text_width(s, font_size, bold=False, mono=False):
     """Rendered advance width of *s* at *font_size* px, via proportional metrics."""
+    if mono:
+        return len(str(s)) * MONO_ADVANCE * font_size
     ems = sum(GLYPH_ADVANCE.get(ch, GLYPH_ADVANCE_DEFAULT) for ch in str(s))
     w = ems / 1000.0 * font_size
     return w * BOLD_WIDTH_RATIO if bold else w

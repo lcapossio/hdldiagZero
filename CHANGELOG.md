@@ -1,8 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 ### Diagram language
+
+- `optional` on blocks: a tight dotted border for blocks that exist only under
+  a generate or parameter, plus an *Optional (generate)* legend row.
+- `mono` on blocks: the block name in monospace, so RTL module names read as
+  identifiers. The spec validator and the SVG validator measure it at
+  monospace width.
+- `subtitle` (a muted line under the title) and `notes` (italic footnotes
+  under the drawing and legend; the canvas widens to fit).
+- `lines` blocks: detail lines after the first are now weight 400 at 85%
+  opacity, so the block's name reads first. Samples with `lines` blocks were
+  regenerated; geometry is unchanged.
 
 - `theme: "auto"` (and `--theme auto`): one SVG that follows the viewer's
   `prefers-color-scheme`. It is the light render plus a stylesheet that turns

@@ -2461,6 +2461,78 @@ def update_samples() -> int:
     return 0
 
 
+def test_optional_mono_subtitle_notes() -> None:
+    """Optional blocks dash and get a legend row; mono names; header and footnote."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "title": "Encoder",
+            "subtitle": "one clock domain",
+            "notes": ["Output has no backpressure: the sink must accept every byte."],
+            "domains": {"core": {}},
+            "blocks": [
+                {"id": "src", "label": "Video in", "external": True, "row": 0, "col": 0},
+                {"id": "csc", "label": "rgb_to_ycbcr", "mono": True, "optional": True,
+                 "domain": "core", "row": 0, "col": 1},
+                {"id": "dct", "lines": ["dct_2d", "row/column", "+ transpose"],
+                 "mono": True, "domain": "core", "row": 0, "col": 2},
+            ],
+            "edges": [
+                {"from": "src", "to": "csc", "kind": "axi-stream", "width": 24},
+                {"from": "csc", "to": "dct", "kind": "generic", "width": 16},
+            ],
+        }
+        spec_path = tmp / "opt.json"
+        out = tmp / "opt.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="opt-spec")
+        run([PY, RENDER, str(spec_path), str(out)], label="opt-render")
+        run([PY, VALIDATE, str(out)], label="opt-validate")
+        if out.is_file():
+            svg = out.read_text(encoding="utf-8")
+            csc = re.search(r'<rect id="csc"[^>]*>', svg)
+            if not csc or 'stroke-dasharray="3,3"' not in csc.group(0):
+                FAILURES.append("[optional] optional block border is not dashed")
+            if ">Optional (generate)<" not in svg:
+                FAILURES.append("[optional] legend has no optional-block row")
+            for name in ("rgb_to_ycbcr", "dct_2d"):
+                m = re.search(rf'<text[^>]*>{name}</text>', svg)
+                if not m or "monospace" not in m.group(0):
+                    FAILURES.append(f"[mono] {name} is not set in monospace")
+            detail = re.search(r'<text[^>]*>row/column</text>', svg)
+            if not detail or 'font-weight="400"' not in detail.group(0):
+                FAILURES.append("[lines] detail line is not set lighter than the name")
+            if ">one clock domain</text>" not in svg:
+                FAILURES.append("[subtitle] subtitle not drawn")
+            note = re.search(r'<text[^>]*data-role="note"[^>]*>Output has', svg)
+            height = re.search(r'<svg[^>]* height="(\d+)"', svg)
+            ny = re.search(r'y="(\d+)"', note.group(0)) if note else None
+            if not note or not height or not ny or int(ny.group(1)) >= int(height.group(1)):
+                FAILURES.append("[notes] footnote missing or outside the canvas")
+
+        bad = {
+            "subtitle": 3,
+            "notes": ["ok", ""],
+            "domains": {"core": {}},
+            "blocks": [
+                {"id": "a", "label": "a", "external": True, "optional": True,
+                 "row": 0, "col": 0},
+                {"id": "b", "label": "b", "domain": "core", "mono": "yes",
+                 "row": 0, "col": 1},
+            ],
+            "edges": [],
+        }
+        path = tmp / "opt_bad.json"
+        path.write_text(json.dumps(bad), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(path)], expect_rc=1, label="opt-bad")
+        for needle in ("subtitle: must be a string",
+                       "notes: must be a non-empty list",
+                       "'optional' does not apply to external blocks",
+                       "'mono' must be a JSON boolean"):
+            if needle not in proc.stdout:
+                FAILURES.append(f"[opt-bad] missing error {needle!r}: {proc.stdout!r}")
+
+
 def main() -> int:
     test_validator_fixture()
     test_spec_validator_passes_on_test_spec()
@@ -2522,6 +2594,7 @@ def main() -> int:
     test_bidirectional_and_repeated_edges()
     test_control_edge_kind()
     test_roles_colour_by_function()
+    test_optional_mono_subtitle_notes()
     test_auto_theme_round_trips()
     test_validator_reports_isolated_warning()
     test_renderer_sanitizes_svg_ids()
