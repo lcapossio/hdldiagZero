@@ -767,6 +767,63 @@ def lint(spec):
                 f'{recommended} side better. Set \'cdc_side\' to "{recommended}".'
             )
 
+    warnings += _lint_chain_wrap(blocks_by_id, edges)
+    return warnings
+
+
+# A pipeline link is an internal edge whose source has no other outgoing data
+# edge and whose target has no other incoming one; a pipeline is a run of at
+# least CHAIN_MIN_LINKS such links. Wrapping a long pipeline row-major (every
+# row left-to-right) leaves one link running back across the whole drawing; a
+# U-turn keeps every stage beside its successor. Shorter runs are left alone:
+# in a SoC, a lone one-to-one link is usually not a pipeline.
+CHAIN_WRAP_CELLS = 3
+CHAIN_MIN_LINKS = 3
+
+
+def _lint_chain_wrap(blocks_by_id, edges):
+    data_edges = [
+        e for e in edges
+        if isinstance(e, dict) and e.get("kind", "generic") != "control"
+        and e.get("from") in blocks_by_id and e.get("to") in blocks_by_id
+    ]
+    out_deg, in_deg = {}, {}
+    for e in data_edges:
+        out_deg[e["from"]] = out_deg.get(e["from"], 0) + 1
+        in_deg[e["to"]] = in_deg.get(e["to"], 0) + 1
+    links = {}
+    for e in data_edges:
+        src, dst = e["from"], e["to"]
+        if out_deg[src] != 1 or in_deg[dst] != 1:
+            continue
+        if blocks_by_id[src].get("external") or blocks_by_id[dst].get("external"):
+            continue
+        links[src] = dst
+
+    # Length of the chain each link belongs to, walking both ways.
+    prev = {dst: src for src, dst in links.items()}
+    warnings = []
+    for src, dst in links.items():
+        n, cur, seen = 1, src, {src, dst}
+        while cur in prev and prev[cur] not in seen:
+            cur = prev[cur]; seen.add(cur); n += 1
+        cur = dst
+        while cur in links and links[cur] not in seen:
+            cur = links[cur]; seen.add(cur); n += 1
+        if n < CHAIN_MIN_LINKS:
+            continue
+        a, b = blocks_by_id[src], blocks_by_id[dst]
+        if not all(_is_number(blk.get(k)) for blk in (a, b) for k in ("row", "col")):
+            continue
+        drow = abs(float(b["row"]) - float(a["row"]))
+        dcol = abs(float(b["col"]) - float(a["col"]))
+        if drow >= 1 and drow + dcol >= CHAIN_WRAP_CELLS:
+            warnings.append(
+                f'CHAIN_WRAP: pipeline link "{src}" -> "{dst}" jumps '
+                f"{drow:g} row(s) and {dcol:g} column(s). For a pipeline that "
+                "wraps onto another row, run the next row in the opposite "
+                f'direction (a U-turn) so "{dst}" sits beside "{src}".'
+            )
     return warnings
 
 

@@ -517,6 +517,38 @@ def test_spec_validator_authoring_hints() -> None:
             )
 
 
+def test_spec_validator_chain_wrap_hint() -> None:
+    """A row-major pipeline wrap is flagged; the U-turn layout is not."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        names = ["s0", "s1", "s2", "s3", "s4", "s5"]
+
+        def spec_for(cells):
+            return {
+                "domains": {"d": {"color": "#42A5F5"}},
+                "blocks": [
+                    {"id": n, "domain": "d", "row": r, "col": c}
+                    for n, (r, c) in zip(names, cells)
+                ],
+                "edges": [{"from": a, "to": b, "width": 8}
+                          for a, b in itertools.pairwise(names)],
+            }
+
+        row_major = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+        u_turn = [(0, 0), (0, 1), (0, 2), (1, 2), (1, 1), (1, 0)]
+        for name, cells, want in (("row-major", row_major, True),
+                                  ("u-turn", u_turn, False)):
+            path = tmp / f"{name}.json"
+            path.write_text(json.dumps(spec_for(cells)), encoding="utf-8")
+            proc = run([PY, VALIDATE_SPEC, str(path)], label=f"chain-wrap-{name}")
+            got = 'CHAIN_WRAP: pipeline link "s2" -> "s3"' in proc.stdout
+            if got != want:
+                FAILURES.append(
+                    f"[chain-wrap-{name}] expected hint={want}, got: "
+                    f"{proc.stdout.strip()!r}"
+                )
+
+
 def test_spec_validator_rejects_extraction_metadata() -> None:
     """Extraction policy is guidance, not inert renderer schema."""
     with _tmpdir() as tmp:
@@ -2243,6 +2275,7 @@ def main() -> int:
     test_spec_validator_catches_bad_spec()
     test_spec_validator_strict_types()
     test_spec_validator_authoring_hints()
+    test_spec_validator_chain_wrap_hint()
     test_spec_validator_rejects_extraction_metadata()
     test_renderer_light()
     test_renderer_dark()

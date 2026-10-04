@@ -51,6 +51,7 @@ Read references only when needed:
    Placement guidance:
    - Integer rows/cols by default; quarter steps are okay for tighter placement.
    - Put connected blocks near each other. Distance costs wire, not correctness.
+   - Wrap a long pipeline as a U-turn: row 0 left to right, row 1 right to left directly below, so every stage sits beside its successor. A row-major wrap leaves one wire running back across the whole drawing (`CHAIN_WRAP` hint). A controller row can sit between the two pipeline rows, with `control` edges up and down.
    - A hub (interconnect, crossbar) reads best with its neighbours spread
      over several sides rather than stacked on one. A real crossbar has more
      than four neighbours; that is fine - masters on one side, slaves on the

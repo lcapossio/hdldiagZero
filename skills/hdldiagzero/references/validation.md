@@ -221,6 +221,14 @@ crypto block with nothing attached is claiming the design does not connect it.
 Connect it, or drop the block. Legitimately standalone blocks (a PLL, a pad
 ring) can keep the warning.
 
+### CHAIN_WRAP (spec hint)
+`validate_spec.py` hint, not an SVG check. A pipeline of at least four
+internal stages wraps onto another row and one link jumps back across the
+drawing - the row-major wrap, where every row runs left to right. Run the
+next row in the opposite direction so the link is a short U-turn: stage N on
+the right end of row 0 feeds stage N+1 directly below it on row 1, and row 1
+flows right to left. External ports can then sit together on one edge.
+
 ## When iteration doesn't converge
 
 Cap at 3 *fix* attempts - the first render plus up to three retries, so at most 4 renders. If the validator still reports after that:
