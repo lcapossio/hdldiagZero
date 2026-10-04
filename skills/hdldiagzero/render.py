@@ -1190,7 +1190,7 @@ def build_svg(spec, theme_name, quiet=False):
             # The first line is the block's name; the rest are detail, set
             # lighter so the name still reads first in a dense block.
             for i, line in enumerate(lines):
-                style = (f'font-weight="700"{mono_attr}' if i == 0
+                style = (f'font-weight="600"{mono_attr}' if i == 0
                          else 'font-weight="400" opacity="0.85"')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '

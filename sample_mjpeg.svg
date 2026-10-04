@@ -41,56 +41,56 @@
   <text x="810.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#1f2937" letter-spacing="0.2" class="hd-dk0">mjpegZero encoder (mjpegzero_enc_top)</text>
   <text x="810.0" y="47" text-anchor="middle" font-size="14" fill="#374151" class="hd-dk1">8x8 blocks in MCU order (Y0 Y1 Cb Cr, 4:2:2) · one 150 MHz clock domain · Verilog 2001 and VHDL-1993</text>
   <rect id="video_in" x="40" y="94" width="220" height="96" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
-  <text data-role="block-label" data-owner="video_in" x="150" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2937" class="hd-dk0">Video in</text>
+  <text data-role="block-label" data-owner="video_in" x="150" y="132" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937" class="hd-dk0">Video in</text>
   <text data-role="block-label" data-owner="video_in" x="150" y="147" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">AXI4-Stream slave</text>
   <text data-role="block-label" data-owner="video_in" x="150" y="162" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">16b YUYV / 24b RGB</text>
   <rect id="rgb2yuv" x="370" y="94" width="220" height="96" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" stroke-dasharray="3,3" data-role="block" class="hd-dk10"/>
-  <text data-role="block-label" data-owner="rgb2yuv" x="480" y="132" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">rgb_to_ycbcr</text>
+  <text data-role="block-label" data-owner="rgb2yuv" x="480" y="132" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">rgb_to_ycbcr</text>
   <text data-role="block-label" data-owner="rgb2yuv" x="480" y="147" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">BT.601 RGB to YUYV</text>
   <text data-role="block-label" data-owner="rgb2yuv" x="480" y="162" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">only if RGB_INPUT=1</text>
   <rect id="ibuf" x="700" y="94" width="220" height="96" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
-  <text data-role="block-label" data-owner="ibuf" x="810" y="132" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">input_buffer</text>
+  <text data-role="block-label" data-owner="ibuf" x="810" y="132" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">input_buffer</text>
   <text data-role="block-label" data-owner="ibuf" x="810" y="147" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">8-line strip BRAM</text>
   <text data-role="block-label" data-owner="ibuf" x="810" y="162" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">YUYV to 8x8 blocks</text>
   <rect id="dct" x="1030" y="94" width="220" height="96" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
-  <text data-role="block-label" data-owner="dct" x="1140" y="132" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">dct_2d</text>
+  <text data-role="block-label" data-owner="dct" x="1140" y="132" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">dct_2d</text>
   <text data-role="block-label" data-owner="dct" x="1140" y="147" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">row/column 1-D DCT</text>
   <text data-role="block-label" data-owner="dct" x="1140" y="162" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">+ transpose buffer</text>
   <rect id="quant" x="1360" y="94" width="220" height="96" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" rx="8" data-role="block" class="hd-dk10"/>
-  <text data-role="block-label" data-owner="quant" x="1470" y="132" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">quantizer</text>
+  <text data-role="block-label" data-owner="quant" x="1470" y="132" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">quantizer</text>
   <text data-role="block-label" data-owner="quant" x="1470" y="147" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">reciprocal multiply</text>
   <text data-role="block-label" data-owner="quant" x="1470" y="162" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">Q tables from QUALITY</text>
   <rect id="host" x="40" y="290" width="220" height="96" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
-  <text data-role="block-label" data-owner="host" x="150" y="328" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2937" class="hd-dk0">Host</text>
+  <text data-role="block-label" data-owner="host" x="150" y="328" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937" class="hd-dk0">Host</text>
   <text data-role="block-label" data-owner="host" x="150" y="343" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">AXI4-Lite master</text>
   <text data-role="block-label" data-owner="host" x="150" y="358" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">32b data, 5b addr</text>
   <rect id="regs" x="370" y="290" width="220" height="96" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.4" rx="8" data-role="block" class="hd-dk12"/>
-  <text data-role="block-label" data-owner="regs" x="480" y="328" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">axi4_lite_regs</text>
+  <text data-role="block-label" data-owner="regs" x="480" y="328" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">axi4_lite_regs</text>
   <text data-role="block-label" data-owner="regs" x="480" y="343" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">CTRL / STATUS / QUALITY</text>
   <text data-role="block-label" data-owner="regs" x="480" y="358" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">RESTART / FRAME_CNT/SIZE</text>
   <rect id="fsm" x="700" y="290" width="550" height="110" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.4" rx="8" data-role="block" class="hd-dk12"/>
-  <text data-role="block-label" data-owner="fsm" x="975" y="328" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2937" class="hd-dk11">frame control</text>
+  <text data-role="block-label" data-owner="fsm" x="975" y="328" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937" class="hd-dk11">frame control</text>
   <text data-role="block-label" data-owner="fsm" x="975" y="342" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">IDLE &gt; QWAIT &gt; RUN &gt; DRAIN</text>
   <text data-role="block-label" data-owner="fsm" x="975" y="358" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">latches QUALITY/RESTART per frame</text>
   <text data-role="block-label" data-owner="fsm" x="975" y="372" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">&lt;= HUFF_BANKS blocks in flight</text>
   <rect id="jpeg_out" x="40" y="486" width="220" height="96" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block" class="hd-dk9"/>
-  <text data-role="block-label" data-owner="jpeg_out" x="150" y="524" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2937" class="hd-dk0">JPEG out</text>
+  <text data-role="block-label" data-owner="jpeg_out" x="150" y="524" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937" class="hd-dk0">JPEG out</text>
   <text data-role="block-label" data-owner="jpeg_out" x="150" y="539" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">AXI4-Stream master</text>
   <text data-role="block-label" data-owner="jpeg_out" x="150" y="554" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk0">8b, no tready</text>
   <rect id="jfif" x="370" y="486" width="220" height="96" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
-  <text data-role="block-label" data-owner="jfif" x="480" y="524" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">jfif_writer</text>
+  <text data-role="block-label" data-owner="jfif" x="480" y="524" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">jfif_writer</text>
   <text data-role="block-label" data-owner="jfif" x="480" y="539" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">SOI APP0 DQT SOF0</text>
   <text data-role="block-label" data-owner="jfif" x="480" y="554" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">DHT SOS ... EOI</text>
   <rect id="packer" x="700" y="486" width="220" height="96" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
-  <text data-role="block-label" data-owner="packer" x="810" y="524" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">bitstream_packer</text>
+  <text data-role="block-label" data-owner="packer" x="810" y="524" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">bitstream_packer</text>
   <text data-role="block-label" data-owner="packer" x="810" y="539" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">bits to bytes</text>
   <text data-role="block-label" data-owner="packer" x="810" y="554" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">FF to FF 00 stuffing</text>
   <rect id="huff" x="1030" y="486" width="220" height="96" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
-  <text data-role="block-label" data-owner="huff" x="1140" y="524" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">huffman_encoder</text>
+  <text data-role="block-label" data-owner="huff" x="1140" y="524" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">huffman_encoder</text>
   <text data-role="block-label" data-owner="huff" x="1140" y="539" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">standard DC/AC tables</text>
   <text data-role="block-label" data-owner="huff" x="1140" y="554" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">HUFF_BANKS-deep ring</text>
   <rect id="zigzag" x="1360" y="486" width="220" height="96" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="8" data-role="block" class="hd-dk13"/>
-  <text data-role="block-label" data-owner="zigzag" x="1470" y="524" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">zigzag_reorder</text>
+  <text data-role="block-label" data-owner="zigzag" x="1470" y="524" text-anchor="middle" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" fill="#1f2937" class="hd-dk11">zigzag_reorder</text>
   <text data-role="block-label" data-owner="zigzag" x="1470" y="539" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">ROM address remap</text>
   <text data-role="block-label" data-owner="zigzag" x="1470" y="554" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937" class="hd-dk11">double-buffered</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
