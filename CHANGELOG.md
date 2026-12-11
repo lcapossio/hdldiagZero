@@ -53,6 +53,27 @@
 - `dir: "both"` referenced `ah-*-start` markers that were never defined, so
   the start arrowhead was silently missing. They are now emitted (with
   `orient="auto-start-reverse"`) for the kinds a bidirectional edge uses.
+- An explicit label `dy` on a horizontal wire (and `dx` on a vertical one)
+  was dropped; both offsets now move the label exactly as far as asked.
+- A label's own wire no longer counts against its placement. The exemption
+  compared segments by object identity and so never matched, pushing labels
+  off clear spots beside their own bends.
+- An explicit label `segment` / `t` on a `net` member indexes the whole wire,
+  as documented, instead of the branch left after the shared trunk.
+- A repeated `(from, to)` pair's suffixed SVG id can no longer equal another
+  edge's id (`a`->`b` twice next to `a`->`b-2`).
+- A non-list `lines` is reported as a spec error instead of a `TypeError`:
+  the geometry checks now run only on a structurally valid spec.
+- The router's outer bypass lane keeps a clearance off the left / top canvas
+  edge where the margin allows; it sat on the edge itself, clipping half the
+  stroke, or under the title. It never comes inside the blocks' clearance, so
+  a small `grid.margin` still leaves a wire a way around the row.
+- Hand-routed (`route.points`) and `direct` wires are priced into the search,
+  so an automatic route no longer lays itself on top of one.
+- `route.mode: "direct"` is rejected on a `net` member (the router draws the
+  shared trunk, as with `route.points`) and together with `from_side` /
+  `to_side`: the single-bend route ignores blocks, so `right` -> `right`
+  along one row ran straight through every block in between.
 
 ### Routing
 

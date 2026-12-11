@@ -95,9 +95,15 @@ def _axis_lines(obstacles, lo_bound, hi_bound, axis):
         for f in BAND_FRACTIONS:
             lines.add(a + (b - a) * f)
     # Outer ring: wires that have to go around everything need a lane outside
-    # the block field on each side.
-    lines.add(min(edges[0] - CLEARANCE * 2, lo_bound))
-    lines.add(max(edges[-1] + CLEARANCE * 2, hi_bound))
+    # the block field on each side, two clearances out. The canvas cannot grow
+    # left or up, so on the low side the lane comes in to stay a clearance off
+    # the canvas edge (on the edge itself it clips half the stroke, or runs
+    # under the title bar) - but never inside the blocks' clearance, or the
+    # wires that need it become unroutable. The canvas grows right and down
+    # to fit any path, so the high side needs no clamp.
+    lines.add(max(edges[0] - CLEARANCE * 2,
+                  min(lo_bound + CLEARANCE, edges[0] - CLEARANCE)))
+    lines.add(edges[-1] + CLEARANCE * 2)
     return sorted(lines)
 
 
@@ -376,7 +382,7 @@ def route_branch(lattice, tree, to_pt, to_side, to_rect, from_idx, to_idx,
     return simplify_path(prefix + path[1:] + [to_pt]), junction, branch
 
 
-def route_all_edges(lattice, requests):
+def route_all_edges(lattice, requests, fixed=()):
     """Route every edge, hardest first, so long wires claim channels early.
 
     Ordering by descending straight-line distance matters: a short edge that
@@ -388,6 +394,10 @@ def route_all_edges(lattice, requests):
     placed change what later routes cost, so ordering by list position would
     make the drawing depend on the order edges happen to appear in the spec.
     Results come back in the caller's order regardless.
+
+    `fixed` holds wires the search does not place (hand-written waypoints,
+    `direct` routes) as point lists. They are drawn all the same, so every
+    search is priced against them like any other routed wire.
     """
 
     def key(i):
@@ -403,7 +413,7 @@ def route_all_edges(lattice, requests):
     # it is a branch that should have left the tree further along. Only a
     # member that falls back to a wire of its own is let off its net's
     # segments, since from the shared port it has to run beside them.
-    routed = []
+    routed = [(seg, None) for path in fixed for seg in itertools.pairwise(path)]
     trees = {}
     results = [None] * len(requests)
     junctions = [None] * len(requests)

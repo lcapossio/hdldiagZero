@@ -482,6 +482,25 @@ def edge_label(e):
     return prefix or width or ""
 
 
+LABEL_GAP = 8  # px between a wire and the label beside it
+
+
+def label_baseline(mx, my, orient, text_w, text_h, flip=False):
+    """Baseline for a label beside the wire at (mx, my).
+
+    Above a horizontal run (below with `flip`), right of a vertical one (left
+    with `flip`). Explicit placement and the automatic candidates share this,
+    so an author's `dx` / `dy` moves the label exactly as far as asked.
+    """
+    if orient == "h":
+        if flip:
+            return mx, my + text_h * 0.85 + LABEL_GAP
+        return mx, my - text_h * 0.15 - LABEL_GAP
+    if flip:
+        return mx - text_w / 2 - LABEL_GAP, my + text_h * 0.35
+    return mx + text_w / 2 + LABEL_GAP, my + text_h * 0.35
+
+
 def edge_label_candidates(host_seg, orient, text_w, text_h):
     """Baseline positions to try for one edge label, best-first.
 
@@ -492,17 +511,12 @@ def edge_label_candidates(host_seg, orient, text_w, text_h):
     without ever leaving the wire it belongs to.
     """
     (x1, y1), (x2, y2) = host_seg
-    gap = 8
     out = []
     for t in (0.5, 0.35, 0.65, 0.2, 0.8):
         mx = x1 + (x2 - x1) * t
         my = y1 + (y2 - y1) * t
-        if orient == "h":
-            out.append((mx, my - text_h * 0.15 - gap))
-            out.append((mx, my + text_h * 0.85 + gap))
-        else:
-            out.append((mx + text_w / 2 + gap, my + text_h * 0.35))
-            out.append((mx - text_w / 2 - gap, my + text_h * 0.35))
+        out.append(label_baseline(mx, my, orient, text_w, text_h))
+        out.append(label_baseline(mx, my, orient, text_w, text_h, flip=True))
     return out
 
 
@@ -516,7 +530,9 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
     before it, which is what stops two of them landing on the same corner.
     """
     best = None
-    own = {id(seg) for seg in own_segments}
+    # By value: all_segments and own_segments are built separately, so the
+    # same wire is two different tuple objects.
+    own = set(own_segments)
     for idx, (lx, ly) in enumerate(
         edge_label_candidates(host_seg, orient, text_w, text_h)
     ):
@@ -524,7 +540,7 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
         block_penalty = sum(rect_overlap_area(rect, b) for b in block_rects)
         wire_penalty = sum(
             1 for seg in all_segments
-            if id(seg) not in own and seg_rect_clip(seg, rect)
+            if seg not in own and seg_rect_clip(seg, rect)
         )
         label_penalty = sum(rect_overlap_area(rect, r) for r in placed_rects)
         # The canvas can grow right and down but not up or left, so a label
@@ -823,13 +839,23 @@ def build_svg(spec, theme_name, quiet=False):
     # Two edges may legitimately connect the same pair (a request bus and its
     # response bus), so ids are disambiguated here rather than forbidden in
     # the spec.
+    # A suffixed id can equal another pair's base id ('a'->'b' twice and
+    # 'a'->'b-2' both give "edge_a_to_b-2"), so every base is reserved up front
+    # and a suffix is taken only when nothing else uses it.
+    bases = [svg_id(f"edge_{e['from']}_to_{e['to']}") for e in spec["edges"]]
+    taken = set(bases)
     edge_ids = []
-    seen_eids = {}
-    for e in spec["edges"]:
-        base = svg_id(f"edge_{e['from']}_to_{e['to']}")
-        n = seen_eids.get(base, 0)
-        seen_eids[base] = n + 1
-        edge_ids.append(base if n == 0 else f"{base}-{n + 1}")
+    first_use = set()
+    for base in bases:
+        if base not in first_use:
+            first_use.add(base)
+            edge_ids.append(base)
+            continue
+        n = 2
+        while f"{base}-{n}" in taken:
+            n += 1
+        taken.add(f"{base}-{n}")
+        edge_ids.append(f"{base}-{n}")
 
     # Pre-compute every drawn primitive's geometry so the canvas can be sized to
     # enclose it. Blocks, edge paths, edge labels, and group boxes can all
@@ -854,9 +880,17 @@ def build_svg(spec, theme_name, quiet=False):
     edge_nets = [net_key(e, fs) for e, _, _, fs, _ in routed]
     requests = []
     request_edge = []
+    fixed_paths = []
     for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
         route_cfg = e.get("route") or {}
-        if route_cfg.get("points") or route_cfg.get("mode") == "direct":
+        if route_cfg.get("points"):
+            # Waypoints are final SVG coordinates; the search works pre-title.
+            fixed_paths.append(
+                [(float(p[0]), float(p[1]) - content_y0) for p in route_cfg["points"]]
+            )
+            continue
+        if route_cfg.get("mode") == "direct":
+            fixed_paths.append(manhattan(g, from_pt, to_pt, fs, ts))
             continue
         requests.append({
             "from_pt": from_pt, "to_pt": to_pt,
@@ -868,7 +902,7 @@ def build_svg(spec, theme_name, quiet=False):
             "net": edge_nets[idx],
         })
         request_edge.append(idx)
-    searched, junctions = route_all_edges(lattice, requests)
+    searched, junctions = route_all_edges(lattice, requests, fixed_paths)
     searched_by_edge = dict(zip(request_edge, searched))
     # Where each net member leaves its tree, in final (post-title) coordinates.
     junction_by_edge = {
@@ -940,15 +974,21 @@ def build_svg(spec, theme_name, quiet=False):
         label = edge_label(e)
         if not label:
             continue
-        mx, my, orient, host_seg = label_anchor(label_paths.get(eid, pts), label_cfg_of(e))
+        cfg = label_cfg_of(e)
+        # An explicit `segment` / `t` indexes the edge's whole path, as the
+        # schema documents; only automatic placement is confined to a net
+        # member's own branch.
+        explicit_pos = bool(cfg) and ("segment" in cfg or "t" in cfg)
+        host_path = pts if explicit_pos else label_paths.get(eid, pts)
+        mx, my, orient, host_seg = label_anchor(host_path, cfg)
         font = 15
         text_w = max(text_width(label, font), font * 0.6)
         text_h = font
-        own_segments = [seg for seg in itertools.pairwise(pts)]
-        if label_cfg_of(e):
-            # Explicit placement wins outright; the author asked for it.
-            lx, ly = edge_label_candidates(host_seg, orient, text_w, text_h)[0]
-            lx, ly = (mx, ly) if orient == "h" else (lx, my)
+        own_segments = list(itertools.pairwise(pts))
+        if cfg:
+            # Explicit placement wins outright; the author asked for it. The
+            # anchor already carries dx / dy.
+            lx, ly = label_baseline(mx, my, orient, text_w, text_h)
         else:
             lx, ly = choose_edge_label_position(
                 host_seg, orient, text_w, text_h,

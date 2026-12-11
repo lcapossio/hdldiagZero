@@ -563,6 +563,11 @@ def validate(spec):
                         f"{prefix}: a net member cannot carry 'route.points'; "
                         f"the router draws the shared trunk"
                     )
+                if isinstance(route, dict) and route.get("mode") == "direct":
+                    errors.append(
+                        f"{prefix}: a net member cannot use 'route.mode: direct'; "
+                        f"the router draws the shared trunk"
+                    )
 
         direction = e.get("dir")
         if direction is not None and direction not in VALID_DIRS:
@@ -577,6 +582,18 @@ def validate(spec):
                     f"{prefix}: {f} '{side_hint}' is not one of "
                     f"{sorted(VALID_SIDES)}"
                 )
+        # 'direct' is the single-bend route, which knows nothing of the blocks
+        # in its way. A face hint can ask it for a pair it cannot draw (right
+        # to right along one row runs straight through every block between),
+        # so a hinted wire is always left to the router.
+        route = e.get("route")
+        hinted = [f for f in ("from_side", "to_side") if e.get(f) is not None]
+        if isinstance(route, dict) and route.get("mode") == "direct" and hinted:
+            errors.append(
+                f"{prefix}: 'route.mode: direct' cannot be combined with "
+                f"{' / '.join(hinted)}; drop 'direct' and the router honours "
+                f"the face while going around blocks"
+            )
         kind = e.get("kind", "generic")
         if not isinstance(kind, str) or kind not in VALID_KINDS:
             errors.append(
@@ -685,7 +702,12 @@ def validate(spec):
                             f"(got {tv!r})"
                         )
 
-    errors += _check_block_geometry(spec)
+    # Geometry predicts the rendered layout, so it needs a spec the renderer
+    # could lay out: on a malformed one (a non-list 'lines', a bad grid) it
+    # would read fields already reported as wrong. Report the structural
+    # errors first; geometry follows once they are fixed.
+    if not errors:
+        errors += _check_block_geometry(spec)
 
     return errors
 

@@ -1835,6 +1835,309 @@ def test_validator_allows_detour_around_text() -> None:
             )
 
 
+def _skill_module(name: str):
+    """Import one of the skill's modules in-process, for unit-level checks."""
+    import importlib
+    if str(SKILL_DIR) not in sys.path:
+        sys.path.insert(0, str(SKILL_DIR))
+    return importlib.import_module(name)
+
+
+def _edge_label_xy(svg: str, edge_id: str):
+    m = re.search(
+        rf'data-role="edge-label" data-owner="{re.escape(edge_id)}" '
+        r'x="([-\d.]+)" y="([-\d.]+)"',
+        svg,
+    )
+    return (float(m.group(1)), float(m.group(2))) if m else None
+
+
+def _render_spec(tmp: Path, name: str, spec: dict, label: str):
+    """Render a spec; returns (svg text or None, completed process)."""
+    spec_path = tmp / f"{name}.json"
+    out = tmp / f"{name}.svg"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    proc = run([PY, RENDER, str(spec_path), str(out)], label=label)
+    return (out.read_text(encoding="utf-8") if out.is_file() else None), proc
+
+
+def test_malformed_lines_is_a_spec_error() -> None:
+    """A non-list `lines` is reported, not a TypeError from the geometry pass."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        for bad in (True, 5):
+            spec_path = tmp / "lines.json"
+            out = tmp / "lines.svg"
+            spec_path.write_text(json.dumps({
+                "domains": {"d": {"color": "#42A5F5"}}, "edges": [],
+                "blocks": [{"id": "a", "label": "A", "domain": "d",
+                            "row": 0, "col": 0, "lines": bad}],
+            }), encoding="utf-8")
+            for tool, label in ((VALIDATE_SPEC, "lines-spec"), (RENDER, "lines-render")):
+                args = [PY, tool, str(spec_path)] + ([str(out)] if tool == RENDER else [])
+                proc = run(args, label=f"{label}-{bad}", expect_rc=1)
+                if proc is None:
+                    continue
+                text = (proc.stdout or "") + (proc.stderr or "")
+                if "Traceback" in text:
+                    FAILURES.append(f"[{label}-{bad}] traceback instead of a spec error")
+                elif "'lines' must be a non-empty list" not in text:
+                    FAILURES.append(f"[{label}-{bad}] no 'lines' error reported: {text!r}")
+
+
+def test_label_not_penalised_by_own_wire() -> None:
+    """The edge's own wire must not count against its label's placement.
+
+    all_segments and own_segments are built separately, so the exemption has
+    to compare segments by value; by object identity it never matched."""
+    render = _skill_module("render")
+    host = ((0.0, 100.0), (200.0, 100.0))
+    # A bend of the edge's own path runs through the midpoint candidates.
+    own_bend = ((100.0, 40.0), (100.0, 160.0))
+    all_segments = [tuple(map(tuple, host)), tuple(map(tuple, own_bend))]
+    own_segments = [(host[0], host[1]), (own_bend[0], own_bend[1])]
+    lx, ly = render.choose_edge_label_position(
+        host, "h", 20.0, 15.0, [], all_segments, own_segments, [],
+    )
+    want = render.edge_label_candidates(host, "h", 20.0, 15.0)[0]
+    if (lx, ly) != want:
+        FAILURES.append(
+            f"[label-own-wire] label moved off the midpoint to {(lx, ly)} "
+            f"(expected {want}): its own wire was scored as an obstacle"
+        )
+
+
+def test_explicit_label_offsets_apply_on_both_axes() -> None:
+    """`dy` moves a horizontal wire's label and `dx` a vertical one's."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+
+        def spec(row_b, col_b, cfg):
+            return {
+                "legend": False,
+                "domains": {"d": {"color": "#42A5F5"}},
+                "blocks": [
+                    {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                    {"id": "b", "label": "B", "domain": "d", "row": row_b, "col": col_b},
+                ],
+                "edges": [{"from": "a", "to": "b", "kind": "generic",
+                           "width": 8, "label": cfg}],
+            }
+
+        for name, row_b, col_b, axis in (("h", 0, 2, 1), ("v", 2, 0, 0)):
+            base_svg, _ = _render_spec(tmp, f"off-{name}0", spec(row_b, col_b, {"dx": 0}),
+                                       f"label-offset-{name}-base")
+            delta = {"dy": -20} if axis == 1 else {"dx": 30}
+            moved_svg, _ = _render_spec(tmp, f"off-{name}1", spec(row_b, col_b, delta),
+                                        f"label-offset-{name}-moved")
+            if base_svg is None or moved_svg is None:
+                continue
+            p0 = _edge_label_xy(base_svg, "edge_a_to_b")
+            p1 = _edge_label_xy(moved_svg, "edge_a_to_b")
+            if p0 is None or p1 is None:
+                FAILURES.append(f"[label-offset-{name}] edge label not found")
+                continue
+            want = next(iter(delta.values()))
+            got = p1[axis] - p0[axis]
+            if abs(got - want) > 0.5:
+                FAILURES.append(
+                    f"[label-offset-{name}] {delta} moved the label by {got:+.1f}px "
+                    f"along that axis, expected {want:+d}px"
+                )
+
+
+def test_outer_lane_stays_inside_canvas() -> None:
+    """The bypass lane around the block field is routable and on the canvas.
+
+    Low side: a clearance off the canvas edge when the margin allows it, and
+    never inside the blocks' clearance halo. High side: outside the halo (the
+    canvas grows to fit it)."""
+    routing = _skill_module("routing")
+    c = routing.CLEARANCE
+    for margin in (36.0, 16.0):
+        block = (margin, margin, margin + 220.0, margin + 100.0)
+        for axis, i0, i1 in (("x", 0, 2), ("y", 1, 3)):
+            hi = block[i1] + margin
+            lines = routing._axis_lines([block], 0.0, hi, axis)
+            tag = f"[outer-lane-{axis}-m{margin:.0f}]"
+            if lines[0] > block[i0] - c or lines[-1] < block[i1] + c:
+                FAILURES.append(
+                    f"{tag} outer lanes {lines[0]:.1f} / {lines[-1]:.1f} sit "
+                    f"inside the block clearance ({block[i0]:.0f}..{block[i1]:.0f})"
+                )
+            if margin >= 2 * c and lines[0] < c:
+                FAILURES.append(
+                    f"{tag} low outer lane at {lines[0]:.1f} is within a "
+                    f"clearance of the canvas edge"
+                )
+
+
+def test_small_margin_wire_routes_around_row() -> None:
+    """With a margin under two clearances, a wire that must go round the row
+    still finds the outer lane instead of falling back through blocks."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False, "grid": {"margin": 16},
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "m", "label": "M", "domain": "d", "row": 0, "col": 1},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 2},
+            ],
+            "edges": [
+                {"from": "a", "to": "m", "kind": "generic", "width": 2},
+                {"from": "a", "to": "b", "kind": "generic", "width": 8,
+                 "from_side": "right", "to_side": "right"},
+            ],
+        }
+        svg, proc = _render_spec(tmp, "m16", spec, "small-margin-render")
+        if svg is None:
+            return
+        if "no clear channel" in (proc.stderr or ""):
+            FAILURES.append(
+                f"[small-margin-render] fell back to a direct route: {proc.stderr.strip()!r}"
+            )
+        run([PY, VALIDATE, str(tmp / "m16.svg")], label="small-margin-validate")
+
+
+def test_spec_validator_rejects_direct_with_hints_or_net() -> None:
+    """`route.mode: direct` cannot honour a face hint or share a net trunk."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        blocks = [
+            {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+            {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 2},
+            {"id": "c", "label": "C", "domain": "d", "row": 2, "col": 2},
+        ]
+        cases = {
+            "hint": ([{"from": "a", "to": "b", "kind": "generic", "width": 8,
+                       "from_side": "right", "to_side": "right",
+                       "route": {"mode": "direct"}}],
+                     "cannot be combined with from_side / to_side"),
+            "net": ([{"from": "a", "to": "b", "kind": "control", "net": "go",
+                      "route": {"mode": "direct"}},
+                     {"from": "a", "to": "c", "kind": "control", "net": "go"}],
+                    "a net member cannot use 'route.mode: direct'"),
+        }
+        for name, (edges, needle) in cases.items():
+            spec_path = tmp / f"direct-{name}.json"
+            spec_path.write_text(json.dumps({
+                "domains": {"d": {"color": "#42A5F5"}},
+                "blocks": blocks, "edges": edges,
+            }), encoding="utf-8")
+            proc = run([PY, VALIDATE_SPEC, str(spec_path)],
+                       label=f"direct-{name}", expect_rc=1)
+            if proc is not None and needle not in (proc.stdout + proc.stderr):
+                FAILURES.append(
+                    f"[direct-{name}] expected {needle!r}, got "
+                    f"{(proc.stdout + proc.stderr).strip()!r}"
+                )
+
+
+def test_net_member_explicit_label_segment_uses_full_path() -> None:
+    """`label.segment` indexes the whole wire, trunk included, on a net member."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 2},
+                {"id": "c", "label": "C", "domain": "d", "row": 2, "col": 2},
+            ],
+            "edges": [
+                {"from": "a", "to": "b", "kind": "control", "net": "go", "width": "x"},
+                {"from": "a", "to": "c", "kind": "control", "net": "go",
+                 "width": "y", "label": {"segment": 0, "t": 0.5}},
+            ],
+        }
+        svg, _ = _render_spec(tmp, "net-seg", spec, "net-label-segment")
+        if svg is None:
+            return
+        d = _path_d_for(svg, "edge_a_to_c")
+        pos = _edge_label_xy(svg, "edge_a_to_c")
+        if d is None or pos is None:
+            FAILURES.append("[net-label-segment] edge a->c path or label not found")
+            return
+        segs = _segments_from_d(d)
+        if len(segs) < 2:
+            FAILURES.append(f"[net-label-segment] expected a bent path, got {d!r}")
+            return
+        # t=0.5 on segment 0 of the *whole* wire: the label is centred on
+        # that run's midpoint (x for a horizontal run; for a vertical one the
+        # baseline sits 0.35 of the 15px font below it).
+        (x1, y1), (x2, y2) = segs[0]
+        if abs(y1 - y2) < 0.5:
+            got, want = pos[0], (x1 + x2) / 2
+        else:
+            got, want = pos[1] - 15 * 0.35, (y1 + y2) / 2
+        if abs(got - want) > 0.5:
+            FAILURES.append(
+                f"[net-label-segment] segment 0 / t 0.5 label at {pos} is not "
+                f"at the midpoint of the path's first segment {segs[0]}"
+            )
+
+
+def test_duplicate_edge_ids_never_collide() -> None:
+    """A repeated pair's suffixed id cannot equal another edge's own id."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 2},
+                {"id": "b-2", "label": "B2", "domain": "d", "row": 2, "col": 2},
+            ],
+            "edges": [
+                {"from": "a", "to": "b", "kind": "generic", "width": 8},
+                {"from": "a", "to": "b", "kind": "generic", "width": 4},
+                {"from": "a", "to": "b-2", "kind": "generic", "width": 2},
+            ],
+        }
+        svg, _ = _render_spec(tmp, "dup-ids", spec, "dup-edge-ids")
+        if svg is None:
+            return
+        ids = re.findall(r'<path id="(edge_[^"]+)"', svg)
+        if len(ids) != 3 or len(set(ids)) != 3:
+            FAILURES.append(f"[dup-edge-ids] edge path ids not unique: {ids}")
+
+
+def test_router_avoids_fixed_wires() -> None:
+    """Hand-routed and `direct` wires are obstacles for the search too."""
+    routing = _skill_module("routing")
+    geometry = _skill_module("geometry")
+    a = (36.0, 36.0, 256.0, 136.0)
+    b = (476.0, 36.0, 696.0, 136.0)
+    lattice = routing.Lattice([a, b], (0.0, 0.0, 732.0, 400.0))
+    req = {
+        "from_pt": (256.0, 86.0), "to_pt": (476.0, 86.0),
+        "from_side": "right", "to_side": "left",
+        "from_rect": a, "to_rect": b, "from_idx": 0, "to_idx": 1, "net": None,
+    }
+    # A fixed wire running exactly where the free search would go.
+    free, _ = routing.route_all_edges(lattice, [req])
+    fixed = free[0]
+    found, _ = routing.route_all_edges(lattice, [req], [fixed])
+    if not found[0]:
+        FAILURES.append("[router-fixed] no route found beside a fixed wire")
+        return
+    shared = [
+        (s, f) for s in itertools.pairwise(found[0])
+        for f in itertools.pairwise(fixed)
+        # The shared port stub is unavoidable; any longer common run is not.
+        if (geometry.collinear_overlap(s, f, min_len=routing.CLEARANCE + 1.0)
+            is not None)
+    ]
+    if shared:
+        FAILURES.append(
+            f"[router-fixed] search laid wire over a fixed route: {shared[0]}"
+        )
+
+
 def test_install() -> None:
     with _tmpdir() as tmp:
         dst = Path(tmp) / "skill-install"
@@ -2877,6 +3180,15 @@ def main() -> int:
     test_edge_port_side_hints()
     test_spec_validator_rejects_bad_port_side()
     test_port_side_hint_does_not_route_through_own_block()
+    test_malformed_lines_is_a_spec_error()
+    test_label_not_penalised_by_own_wire()
+    test_explicit_label_offsets_apply_on_both_axes()
+    test_outer_lane_stays_inside_canvas()
+    test_small_margin_wire_routes_around_row()
+    test_spec_validator_rejects_direct_with_hints_or_net()
+    test_net_member_explicit_label_segment_uses_full_path()
+    test_duplicate_edge_ids_never_collide()
+    test_router_avoids_fixed_wires()
     test_install()
 
     if FAILURES:

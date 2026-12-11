@@ -197,7 +197,9 @@ Set `from_side` / `to_side` when the router's choice is legal but reads
 badly - typically one wire crossing another on the way out of a busy block.
 It is the right tool for nudging a single wire: moving the block instead
 re-routes *every* wire attached to it. Setting only one of the two leaves the
-other end to geometry, which is usually what you want.
+other end to geometry, which is usually what you want. A hinted edge cannot
+use `route.mode: "direct"`: the single-bend route ignores blocks, and a face
+pair such as `right` -> `right` along one row would run straight through them.
 
 ### edges[].net
 
@@ -208,11 +210,12 @@ reach, counting the trunk it rides: a target in line with the source still
 gets a straight wire. Each member keeps its own `to`, label and arrowhead;
 its label sits on its own branch, not on the shared trunk.
 
-Members must share `from` and `kind`, and cannot use `dir: "both"` or
-`route.points`. Members that leave different faces of the source form one
-tree per face, so pin the face with `from_side` - for a controller between
-two pipeline rows, `"top"` for the stages above and `"bottom"` for the stages
-below. `to_side` on each member picks the face it enters.
+Members must share `from` and `kind`, and cannot use `dir: "both"`,
+`route.points` or `route.mode: "direct"`. Members that leave different faces
+of the source form one tree per face, so pin the face with `from_side` - for
+a controller between two pipeline rows, `"top"` for the stages above and
+`"bottom"` for the stages below. `to_side` on each member picks the face it
+enters.
 
 ```json
 {"from": "fsm", "to": "ibuf",   "kind": "control", "net": "seq", "from_side": "top",    "to_side": "bottom", "label": "blk_start"},
