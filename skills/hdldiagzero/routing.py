@@ -59,6 +59,9 @@ MIN_LANE_SEP = 20.0
 BAND_FRACTIONS = (0.25, 0.5, 0.75)
 MIN_BAND_W = 2 * CLEARANCE  # narrower bands cannot hold a wire at all
 
+# Search directions; a state's direction is an index into this.
+DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
 SIDE_DELTA = {
     "right": (1, 0),
     "left": (-1, 0),
@@ -187,8 +190,14 @@ def _penalty(seg, routed_segments):
 def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
     """Shortest penalised orthogonal path from any of `starts` to `goal`.
 
-    Several starts at zero cost is what grows a net: every node already on the
-    net's tree is a free place to branch from."""
+    `starts` maps (ix, iy, direction) states to the cost already paid to reach
+    them; direction -1 means the wire has no heading yet, so its first move is
+    not a corner. Several starts is what grows a net: every node on the net's
+    tree is a place to branch from, priced at what the wire costs to get there
+    along the tree and heading the way the tree runs there, so turning off it
+    is a corner like any other.
+
+    Returns (points, start state), or None when no path exists."""
     gx, gy = goal
     nx, ny = len(xs), len(ys)
 
@@ -198,10 +207,9 @@ def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
     # State carries the arrival direction so corners can be charged.
     best = {}
     heap = []
-    for sx, sy in starts:
-        state = (sx, sy, -1)
-        best[state] = 0.0
-        heap.append((h(sx, sy), 0.0, state, None))
+    for state, c0 in starts.items():
+        best[state] = c0
+        heap.append((c0 + h(state[0], state[1]), c0, state, None))
     heapq.heapify(heap)
     came = {}
     seen = set()
@@ -214,12 +222,12 @@ def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
         ix, iy, d = state
         if (ix, iy) == (gx, gy):
             path = []
-            cur = state
+            cur = first = state
             while cur is not None:
                 path.append((xs[cur[0]], ys[cur[1]]))
-                cur = came[cur]
-            return list(reversed(path))
-        for nd, (stepx, stepy) in enumerate(((1, 0), (-1, 0), (0, 1), (0, -1))):
+                first, cur = cur, came[cur]
+            return list(reversed(path)), first
+        for nd, (stepx, stepy) in enumerate(DIRS):
             jx, jy = ix + stepx, iy + stepy
             if not (0 <= jx < nx and 0 <= jy < ny):
                 continue
@@ -258,18 +266,33 @@ def route_edge(lattice, from_pt, to_pt, from_side, to_side,
     goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
 
     allow = {from_idx, to_idx}
-    path = _astar(lattice, xs, ys, [start], goal, routed_segments, allow)
-    if path is None:
+    found = _astar(lattice, xs, ys, {(*start, -1): 0.0}, goal, routed_segments, allow)
+    if found is None:
         return None
-    return simplify_path([from_pt] + path + [to_pt])
+    return simplify_path([from_pt] + found[0] + [to_pt])
 
 
-def _prefix_to(path, pt):
-    """`path` from its start up to `pt`, which lies on it."""
-    for i, seg in enumerate(itertools.pairwise(path)):
-        if on_segment(pt, seg):
-            return path[:i + 1] + [pt]
-    return None
+def _heading(a, b):
+    """Index into DIRS of the orthogonal move from a to b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    if abs(dx) >= abs(dy):
+        return 0 if dx > 0 else 1
+    return 2 if dy > 0 else 3
+
+
+def _near_target(pt, tree):
+    """Is `pt` on the stretch of a tree path that enters its target block?
+
+    A junction dot there reads as the new wire coming out of that block. Only
+    the entry segment counts, and only its last 2 * CLEARANCE: in a narrow
+    gutter every point is close to the target face, and the source's own stub
+    there is still a fine place to branch."""
+    for path in tree:
+        end = path[-1]
+        if (on_segment(pt, (path[-2], end))
+                and abs(pt[0] - end[0]) + abs(pt[1] - end[1]) < 2 * CLEARANCE):
+            return True
+    return False
 
 
 def _index_range(values, lo, hi):
@@ -277,43 +300,80 @@ def _index_range(values, lo, hi):
     return range(bisect.bisect_left(values, lo - EPS), bisect.bisect_right(values, hi + EPS))
 
 
+def _branch_starts(tree, xs, ys, avoid_targets):
+    """Every lattice state on the tree a branch may leave from, with its cost.
+
+    A state is a node plus the direction the tree runs there, priced at the
+    length and corners along the tree from the source. Returns (starts,
+    origin), origin naming the (tree path, segment) that priced each state.
+    """
+    starts = {}
+    origin = {}
+    for t, path in enumerate(tree):
+        walked = 0.0
+        for k, (a, b) in enumerate(itertools.pairwise(path)):
+            heading = _heading(a, b)
+            for ix in _index_range(xs, a[0], b[0]):
+                for iy in _index_range(ys, a[1], b[1]):
+                    along = walked + abs(xs[ix] - a[0]) + abs(ys[iy] - a[1])
+                    # Not the source port itself: a wire leaving there hugs
+                    # the source block's face.
+                    if along < CLEARANCE - EPS:
+                        continue
+                    if avoid_targets and _near_target((xs[ix], ys[iy]), tree):
+                        continue
+                    # k corners passed on the way. A node on corner k+1 is
+                    # also a start of segment k+1, heading the new way.
+                    state = (ix, iy, heading)
+                    cost = along + TURN_COST * k
+                    if cost < starts.get(state, float("inf")) - EPS:
+                        starts[state] = cost
+                        origin[state] = (t, k)
+            walked += abs(b[0] - a[0]) + abs(b[1] - a[1])
+    return starts, origin
+
+
 def route_branch(lattice, tree, to_pt, to_side, to_rect, from_idx, to_idx,
                  routed_segments):
     """Route one more member of a net off the net's existing tree.
 
     `tree` holds the full paths already drawn for the net, each starting at
-    the shared source port. Every lattice node on them is a zero-cost start,
-    so the new wire branches from wherever on the tree is cheapest and the
-    shared part is drawn once. Returns (full_path, junction) - the full path
-    runs from the source port along the tree to the junction and then on to
-    the target - or None when the lattice offers no path.
+    the shared source port. Every lattice node on them is a start, priced at
+    its length and corners along the tree from the source: the member pays for
+    the whole wire it draws, shared part included, and only the penalties for
+    crowding other wires are waived on the trunk. Starting every tree node at
+    zero instead let a member run the full length of the trunk to save a few
+    pixels of new wire, so a target beside the source went the long way round.
+
+    Returns (full_path, junction, branch) - the full path runs from the source
+    port along the tree to the junction and then on to the target, the branch
+    is only the new part from the junction on - or None when the lattice
+    offers no path.
     """
     dst = _stub_point(to_pt, to_side, to_rect)
-    # The port itself (each path's first point) is not a branch point: a wire
-    # leaving there would hug the source block's face.
-    tree_pts = [p for path in tree for p in path[1:]]
+    tree_pts = [p for path in tree for p in path]
     xs = _sorted_insert(lattice.xs_base, [p[0] for p in tree_pts] + [to_pt[0], dst[0]])
     ys = _sorted_insert(lattice.ys_base, [p[1] for p in tree_pts] + [to_pt[1], dst[1]])
-    starts = set()
-    for path in tree:
-        for a, b in itertools.pairwise(path[1:]):
-            for ix in _index_range(xs, a[0], b[0]):
-                for iy in _index_range(ys, a[1], b[1]):
-                    starts.add((ix, iy))
+    goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
+    # Branch points away from other targets first; if that leaves none (a very
+    # short tree), any point but the source port, so the member still joins
+    # the tree with a dot instead of falling back to a wire of its own.
+    for avoid_targets in (True, False):
+        starts, origin = _branch_starts(tree, xs, ys, avoid_targets)
+        if starts:
+            break
     if not starts:
         return None
-    goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
-    path = _astar(lattice, xs, ys, sorted(starts), goal, routed_segments,
-                  {from_idx, to_idx})
-    if path is None:
+    found = _astar(lattice, xs, ys, starts, goal, routed_segments,
+                   {from_idx, to_idx})
+    if found is None:
         return None
+    path, first = found
     junction = path[0]
-    prefix = next(
-        (pre for pre in (_prefix_to(t, junction) for t in tree) if pre), None
-    )
-    if prefix is None:
-        return None
-    return simplify_path(prefix + path[1:] + [to_pt]), junction
+    t, k = origin[first]
+    prefix = tree[t][:k + 1] + [junction]
+    branch = simplify_path(path + [to_pt])
+    return simplify_path(prefix + path[1:] + [to_pt]), junction, branch
 
 
 def route_all_edges(lattice, requests):
@@ -337,8 +397,12 @@ def route_all_edges(lattice, requests):
         return (-span, r["from_pt"], r["to_pt"], r["from_side"], r["to_side"])
 
     order = sorted(range(len(requests)), key=key)
-    # (segment, net) for every wire drawn so far. A net's own segments are
-    # left out of its members' penalties: sharing them is the point.
+    # (segment, net) for every wire drawn so far. A branch is priced against
+    # all of them, its own net included: the tree is shared through the
+    # search's starts, and new wire laid on top of it, crossing it or hugging
+    # it is a branch that should have left the tree further along. Only a
+    # member that falls back to a wire of its own is let off its net's
+    # segments, since from the shared port it has to run beside them.
     routed = []
     trees = {}
     results = [None] * len(requests)
@@ -351,15 +415,12 @@ def route_all_edges(lattice, requests):
         if net is not None and trees.get(net):
             found = route_branch(
                 lattice, trees[net], r["to_pt"], r["to_side"], r["to_rect"],
-                r["from_idx"], r["to_idx"], others,
+                r["from_idx"], r["to_idx"], [seg for seg, _ in routed],
             )
             if found:
-                pts, junctions[i] = found
-                # Only the new branch is new wire; the shared prefix is
-                # already in `routed`.
-                k = next(k for k, seg in enumerate(itertools.pairwise(pts))
-                         if on_segment(junctions[i], seg))
-                branch = simplify_path([junctions[i], *pts[k + 1:]])
+                # Only the branch is new wire; the shared prefix is already
+                # in `routed`.
+                pts, junctions[i], branch = found
                 routed.extend((seg, net) for seg in itertools.pairwise(branch))
         if pts is None:
             pts = route_edge(

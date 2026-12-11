@@ -556,7 +556,9 @@ def validate(spec):
                         f"{prefix}: 'dir: both' cannot be used on a net member; "
                         f"a shared trunk has one source"
                     )
-                if (e.get("route") or {}).get("points"):
+                # A non-object route is reported by the route check below.
+                route = e.get("route")
+                if isinstance(route, dict) and route.get("points"):
                     errors.append(
                         f"{prefix}: a net member cannot carry 'route.points'; "
                         f"the router draws the shared trunk"
@@ -886,10 +888,12 @@ def _lint_single_domain(spec, domains, blocks):
         return []
     name = next(iter(domains))
     return [
-        f'SINGLE_DOMAIN: every block is on clock domain "{name}", so block '
-        "colour carries no information. Declare 'roles' (for example "
-        "datapath / control / entropy) and set 'role' on each block to colour "
-        "by function instead."
+        (
+            f'SINGLE_DOMAIN: every block is on clock domain "{name}", so block '
+            "colour carries no information. Declare 'roles' (for example "
+            "datapath / control / entropy) and set 'role' on each block to "
+            "colour by function instead."
+        )
     ]
 
 

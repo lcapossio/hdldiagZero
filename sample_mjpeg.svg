@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1921" height="656" viewBox="0 0 1921 656" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img">
+<svg id="hd-1f5e8c44d6" xmlns="http://www.w3.org/2000/svg" width="1921" height="656" viewBox="0 0 1921 656" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img">
   <title>mjpegZero encoder (mjpegzero_enc_top)</title>
   <style>
-    svg { background:#f8fafc }
+    #hd-1f5e8c44d6 { background:#f8fafc }
     @media (prefers-color-scheme: dark) {
-      svg { background:#000000 }
-      .hd-dk0 { fill: #e2e8f0 }
-      .hd-dk1 { fill: #9ca3af }
-      .hd-dk2 { fill: #d9f99d }
-      .hd-dk3 { fill: #93c5fd }
-      .hd-dk4 { fill: #5eead4 }
-      .hd-dk5 { fill: #d8b4fe }
-      .hd-dk6 { fill: #fbbf24 }
-      .hd-dk7 { fill: #000000; stroke: #e2e8f0 }
-      .hd-dk8 { fill: #000000 }
-      .hd-dk9 { fill: #374151; stroke: #9ca3af }
-      .hd-dk10 { fill: #172554; stroke: #60A5FA }
-      .hd-dk11 { fill: #ffffff }
-      .hd-dk12 { fill: #052E16; stroke: #4ADE80 }
-      .hd-dk13 { fill: #451A03; stroke: #FBBF24 }
-      .hd-dk14 { stroke: #d9f99d }
-      .hd-dk15 { stroke: #9ca3af }
-      .hd-dk16 { stroke: #93c5fd }
-      .hd-dk17 { stroke: #fbbf24 }
-      .hd-dk18 { fill: #0f172a; stroke: #475569 }
-      .hd-dk19 { fill: #000000; stroke: #9ca3af }
+      #hd-1f5e8c44d6 { background:#000000 }
+      #hd-1f5e8c44d6 .hd-dk0 { fill: #e2e8f0 }
+      #hd-1f5e8c44d6 .hd-dk1 { fill: #9ca3af }
+      #hd-1f5e8c44d6 .hd-dk2 { fill: #d9f99d }
+      #hd-1f5e8c44d6 .hd-dk3 { fill: #93c5fd }
+      #hd-1f5e8c44d6 .hd-dk4 { fill: #5eead4 }
+      #hd-1f5e8c44d6 .hd-dk5 { fill: #d8b4fe }
+      #hd-1f5e8c44d6 .hd-dk6 { fill: #fbbf24 }
+      #hd-1f5e8c44d6 .hd-dk7 { fill: #000000; stroke: #e2e8f0 }
+      #hd-1f5e8c44d6 .hd-dk8 { fill: #000000 }
+      #hd-1f5e8c44d6 .hd-dk9 { fill: #374151; stroke: #9ca3af }
+      #hd-1f5e8c44d6 .hd-dk10 { fill: #172554; stroke: #60A5FA }
+      #hd-1f5e8c44d6 .hd-dk11 { fill: #ffffff }
+      #hd-1f5e8c44d6 .hd-dk12 { fill: #052E16; stroke: #4ADE80 }
+      #hd-1f5e8c44d6 .hd-dk13 { fill: #451A03; stroke: #FBBF24 }
+      #hd-1f5e8c44d6 .hd-dk14 { stroke: #d9f99d }
+      #hd-1f5e8c44d6 .hd-dk15 { stroke: #9ca3af }
+      #hd-1f5e8c44d6 .hd-dk16 { stroke: #93c5fd }
+      #hd-1f5e8c44d6 .hd-dk17 { stroke: #fbbf24 }
+      #hd-1f5e8c44d6 .hd-dk18 { fill: #0f172a; stroke: #475569 }
+      #hd-1f5e8c44d6 .hd-dk19 { fill: #000000; stroke: #9ca3af }
     }
   </style>
   <defs>
@@ -109,8 +109,8 @@
     <rect x="617.0" y="297.0" width="44.0" height="19.0" fill="#000000"/>
     <rect x="862.2" y="208.0" width="60.7" height="19.0" fill="#000000"/>
     <rect x="1148.0" y="253.0" width="112.4" height="19.0" fill="#000000"/>
-    <rect x="609.6" y="387.0" width="70.7" height="19.0" fill="#000000"/>
-    <rect x="816.0" y="439.5" width="82.4" height="19.0" fill="#000000"/>
+    <rect x="692.1" y="418.0" width="70.7" height="19.0" fill="#000000"/>
+    <rect x="851.3" y="449.0" width="82.4" height="19.0" fill="#000000"/>
     <rect x="1025.9" y="449.0" width="63.2" height="19.0" fill="#000000"/>
   </mask>
   <path id="edge_video_in_to_rgb2yuv" d="M 260.0,142.0 L 370.0,142.0" stroke="#5C5C00" stroke-width="2.2" fill="none" marker-end="url(#ah-stream)" mask="url(#edge-label-clearance)" data-role="edge" data-from="video_in" data-to="rgb2yuv" class="hd-dk14"/>
@@ -125,14 +125,14 @@
   <path id="edge_host_to_regs" d="M 260.0,338.0 L 370.0,338.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="host" data-to="regs" class="hd-dk16"/>
   <path id="edge_regs_to_fsm" d="M 590.0,354.0 L 602.0,354.0 L 602.0,363.3 L 700.0,363.3" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="regs" data-to="fsm" class="hd-dk17"/>
   <path id="edge_fsm_to_regs" d="M 700.0,326.7 L 688.0,326.7 L 688.0,322.0 L 590.0,322.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="regs" class="hd-dk17"/>
-  <path id="edge_fsm_to_ibuf" d="M 975.0,290.0 L 975.0,202.0 L 810.0,202.0 L 810.0,190.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="ibuf" data-net="fsm/seq" class="hd-dk17"/>
-  <path id="edge_fsm_to_quant" d="M 975.0,290.0 L 975.0,278.0 L 1433.3,278.0 L 1433.3,190.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="quant" data-net="fsm/seq" class="hd-dk17"/>
-  <path id="edge_fsm_to_jfif" d="M 975.0,400.0 L 975.0,412.0 L 480.0,412.0 L 480.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="jfif" data-net="fsm/seq" class="hd-dk17"/>
-  <path id="edge_fsm_to_packer" d="M 975.0,400.0 L 975.0,412.0 L 810.0,412.0 L 810.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="packer" data-net="fsm/seq" class="hd-dk17"/>
-  <path id="edge_fsm_to_huff" d="M 975.0,400.0 L 975.0,474.0 L 1140.0,474.0 L 1140.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="huff" data-net="fsm/seq" class="hd-dk17"/>
+  <path id="edge_fsm_to_ibuf" d="M 975.0,290.0 L 975.0,202.0 L 810.0,202.0 L 810.0,190.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="ibuf" data-net="fsm/seq/top" class="hd-dk17"/>
+  <path id="edge_fsm_to_quant" d="M 975.0,290.0 L 975.0,278.0 L 1433.3,278.0 L 1433.3,190.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="quant" data-net="fsm/seq/top" class="hd-dk17"/>
+  <path id="edge_fsm_to_jfif" d="M 975.0,400.0 L 975.0,412.0 L 480.0,412.0 L 480.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="jfif" data-net="fsm/seq/bottom" class="hd-dk17"/>
+  <path id="edge_fsm_to_packer" d="M 975.0,400.0 L 975.0,474.0 L 810.0,474.0 L 810.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="packer" data-net="fsm/seq/bottom" class="hd-dk17"/>
+  <path id="edge_fsm_to_huff" d="M 975.0,400.0 L 975.0,474.0 L 1140.0,474.0 L 1140.0,486.0" stroke="#B45309" stroke-width="1.6" fill="none" marker-end="url(#ah-ctl)" stroke-dasharray="5,4" mask="url(#edge-label-clearance)" data-role="edge" data-from="fsm" data-to="huff" data-net="fsm/seq/bottom" class="hd-dk17"/>
   <circle cx="975.0" cy="278.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
-  <circle cx="810.0" cy="412.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
   <circle cx="975.0" cy="412.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
+  <circle cx="975.0" cy="474.0" r="3.5" fill="#B45309" data-role="junction" class="hd-dk6"/>
   <text data-role="edge-label" data-owner="edge_video_in_to_rgb2yuv" x="315.0" y="131.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16/24b</text>
   <text data-role="edge-label" data-owner="edge_rgb2yuv_to_ibuf" x="645.0" y="131.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">16b YUYV</text>
   <text data-role="edge-label" data-owner="edge_ibuf_to_dct" x="975.0" y="131.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">8b, -128</text>
@@ -147,8 +147,8 @@
   <text data-role="edge-label" data-owner="edge_fsm_to_regs" x="639.0" y="311.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">status</text>
   <text data-role="edge-label" data-owner="edge_fsm_to_ibuf" x="892.5" y="222.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">blk_start</text>
   <text data-role="edge-label" data-owner="edge_fsm_to_quant" x="1204.2" y="267.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">quality, comp_id</text>
-  <text data-role="edge-label" data-owner="edge_fsm_to_jfif" x="645.0" y="401.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">start/done</text>
-  <text data-role="edge-label" data-owner="edge_fsm_to_packer" x="857.2" y="454.2" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">flush, RSTn</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_jfif" x="727.5" y="432.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">start/done</text>
+  <text data-role="edge-label" data-owner="edge_fsm_to_packer" x="892.5" y="463.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">flush, RSTn</text>
   <text data-role="edge-label" data-owner="edge_fsm_to_huff" x="1057.5" y="463.8" text-anchor="middle" font-size="15" fill="#1f2937" class="hd-dk0">DC reset</text>
   <rect id="legend_card" x="1665" y="70" width="240" height="286" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend" class="hd-dk18"/>
   <text x="1785" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4" class="hd-dk0">Functions</text>

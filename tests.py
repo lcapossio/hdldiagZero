@@ -1034,13 +1034,19 @@ def test_renderer_mjpeg_sample() -> None:
             FAILURES.append(f"[mjpeg-sample-validate] unexpected warnings: {proc.stdout!r}")
         svg = out.read_text(encoding="utf-8")
         members = re.findall(r'<path id="(edge_fsm_to_\w+)" d="M ([\d.]+),([\d.]+)[^"]*"'
-                             r'[^>]*data-net="fsm/seq"', svg)
+                             r'[^>]*data-net="(fsm/seq/\w+)"', svg)
         if len(members) != 5:
             FAILURES.append(f"[mjpeg-sample] expected 5 net members, got {members}")
-        # One shared source port per face: two trunks, top and bottom.
-        ports = {(x, y) for _, x, y in members}
+        # One shared source port per face: two trunks, top and bottom, and
+        # each tree is its own net in the SVG.
+        ports = {(x, y) for _, x, y, _ in members}
         if len(ports) != 2:
             FAILURES.append(f"[mjpeg-sample] net members should share 2 ports, got {ports}")
+        trees = {net: {(x, y) for _, x, y, n in members if n == net}
+                 for _, _, _, net in members}
+        if sorted(trees) != ["fsm/seq/bottom", "fsm/seq/top"] or any(
+                len(p) != 1 for p in trees.values()):
+            FAILURES.append(f"[mjpeg-sample] expected one data-net per face, got {trees}")
         # Two members branch off the 3-wide bottom trunk, one off the top one.
         if svg.count('data-role="junction"') != 3:
             FAILURES.append("[mjpeg-sample] expected 3 junction dots")
@@ -2229,13 +2235,24 @@ def test_auto_theme_round_trips() -> None:
             outs[theme] = out.read_text(encoding="utf-8")
         run([PY, VALIDATE, str(tmp / "soc_auto.svg")], label="auto-validate")
         auto = outs["auto"]
-        style = re.search(r"\n  <style>\n(.*?)\n  </style>", auto, re.S)
+        style = re.search(r"\n  <style>\n(.*?)\n  </style>", auto, re.DOTALL)
         if not style or "@media (prefers-color-scheme: dark)" not in style.group(1):
             FAILURES.append("[auto] no prefers-color-scheme stylesheet")
             return
+        # Every rule is scoped to the root element's id, so an inlined SVG
+        # cannot restyle the rest of the page.
+        root = re.search(r'<svg id="(hd-[0-9a-f]+)"', auto)
+        if not root:
+            FAILURES.append("[auto] root <svg> carries no hd- id")
+            return
+        selectors = re.findall(r"^\s*([^{}@\n]+?) \{", style.group(1), re.MULTILINE)
+        unscoped = [sel for sel in selectors if not sel.startswith(f"#{root.group(1)}")]
+        if unscoped:
+            FAILURES.append(f"[auto] stylesheet rules not scoped to the root: {unscoped}")
         rules = dict(re.findall(r"\.(hd-dk\d+) \{ ([^}]*) \}", style.group(1)))
-        bg = re.findall(r"svg \{ (background:#[0-9a-fA-F]+) \}", style.group(1))
-        body = auto.replace(style.group(0), "")
+        bg = re.findall(rf"#{root.group(1)} \{{ (background:#[0-9a-fA-F]+) \}}",
+                        style.group(1))
+        body = auto.replace(style.group(0), "").replace(f' id="{root.group(1)}"', "", 1)
         used = set(re.findall(r' class="(hd-dk\d+)"', body))
         if used != set(rules):
             FAILURES.append(f"[auto] classes without rules or rules without use: "
@@ -2533,6 +2550,258 @@ def test_optional_mono_subtitle_notes() -> None:
                 FAILURES.append(f"[opt-bad] missing error {needle!r}: {proc.stdout!r}")
 
 
+def _edge_paths(svg):
+    """{edge id: [(x, y), ...]} for every routed edge in a rendered SVG."""
+    out = {}
+    for eid, d in re.findall(r'<path id="(edge_[^"]+)" d="([^"]+)"', svg):
+        nums = [float(v) for v in re.findall(r"-?[\d.]+", d)]
+        out[eid] = list(zip(nums[::2], nums[1::2], strict=True))
+    return out
+
+
+def test_net_branches_price_the_trunk() -> None:
+    """A net member pays for the trunk it rides, so it never detours along it.
+
+    With every tree node a free start, a target on the source's own row was
+    routed down the whole trunk and back up. The member must get its straight
+    wire, each junction dot must sit where its member leaves the tree, and a
+    straight first member must still be branchable."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        fan = {
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "A", "domain": "clk", "row": 0, "col": 0},
+                {"id": "c", "domain": "clk", "row": 0, "col": 2},
+                {"id": "d", "domain": "clk", "row": 1, "col": 2},
+                {"id": "e", "domain": "clk", "row": 2, "col": 2},
+            ],
+            "edges": [{"from": "A", "to": t, "kind": "control", "net": "n", "width": 1}
+                      for t in ("c", "d", "e")],
+        }
+        straight = {
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "A", "domain": "clk", "row": 0, "col": 0},
+                {"id": "e", "domain": "clk", "row": 0, "col": 3},
+                {"id": "d", "domain": "clk", "row": 1, "col": 1},
+            ],
+            "edges": [
+                {"from": "A", "to": "e", "kind": "control", "net": "n", "width": 1},
+                {"from": "A", "to": "d", "kind": "control", "net": "n", "width": 1,
+                 "to_side": "top"},
+            ],
+        }
+        # Leaving the tree is a corner like any other: with the first turn off
+        # it free, A->C tied a 3-corner route with its clear 1-corner one.
+        turn = {
+            "grid": {"cell_w": 40, "cell_h": 40, "gutter_x": 0, "gutter_y": 100},
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "A", "domain": "clk", "row": 0, "col": 0},
+                {"id": "B", "domain": "clk", "row": 0.75, "col": 4.75, "h": 30},
+                {"id": "C", "domain": "clk", "row": 0.5, "col": 5.5, "h": 30},
+            ],
+            "edges": [
+                {"from": "A", "to": "B", "kind": "control", "net": "n", "width": 1},
+                {"from": "A", "to": "C", "kind": "control", "net": "n", "width": 1,
+                 "to_side": "top"},
+            ],
+        }
+        # A tree too short to keep 24px clear of its target everywhere: the
+        # member must still join it with a dot, not fall back to its own wire.
+        short = {
+            "grid": {"cell_h": 30, "gutter_x": 24},
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "a", "domain": "clk", "row": 0, "col": 0},
+                {"id": "b", "domain": "clk", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "control", "net": "n", "width": w}
+                      for w in (1, 2)],
+        }
+        for name, spec in (("fan", fan), ("straight", straight), ("turn", turn),
+                           ("short", short)):
+            spec_path = tmp / f"{name}.json"
+            out = tmp / f"{name}.svg"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            run([PY, RENDER, str(spec_path), str(out)], label=f"net-{name}-render")
+            if not out.is_file():
+                continue
+            run([PY, VALIDATE, str(out)], label=f"net-{name}-validate")
+            svg = out.read_text(encoding="utf-8")
+            paths = _edge_paths(svg)
+            dots = [(float(x), float(y)) for x, y in re.findall(
+                r'<circle cx="([\d.]+)" cy="([\d.]+)"[^>]*data-role="junction"', svg)]
+            if len(dots) != len(spec["edges"]) - 1:
+                FAILURES.append(f"[net-{name}] expected a junction per branch, got {dots}")
+            # Two dots on one point: a branch rode the trunk past its real
+            # junction instead of starting there.
+            if len(set(dots)) != len(dots):
+                FAILURES.append(f"[net-{name}] junction dots coincide: {dots}")
+            for x, y in dots:
+                # The point just past a junction belongs to one member only:
+                # a dot drawn earlier on the trunk would have two.
+                leaving = [eid for eid, pts in paths.items()
+                           if (x, y) in pts and pts.index((x, y)) + 1 < len(pts)
+                           and not any(pts[pts.index((x, y)) + 1] in other
+                                       for oid, other in paths.items() if oid != eid)]
+                if not leaving:
+                    FAILURES.append(f"[net-{name}] junction {(x, y)} is not where "
+                                    f"any member leaves the tree: {paths}")
+        if (tmp / "fan.svg").is_file():
+            c = _edge_paths((tmp / "fan.svg").read_text(encoding="utf-8")).get("edge_A_to_c")
+            if not c or len(c) != 2:
+                FAILURES.append(f"[net-fan] A->c should be one straight segment, got {c}")
+        if (tmp / "turn.svg").is_file():
+            c = _edge_paths((tmp / "turn.svg").read_text(encoding="utf-8")).get("edge_A_to_C")
+            if not c or len(c) != 3:
+                FAILURES.append(f"[net-turn] A->C should take its 1-corner route, got {c}")
+
+
+def test_auto_theme_scope_tracks_dark() -> None:
+    """Two auto SVGs that differ only in dark mode get different scope ids.
+
+    An explicit role colour keeps its fill in dark mode while the palette one
+    darkens, so the light renders match. Scoping on the light render alone
+    gave both the same id, and inlined together one repainted the other."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        base = {"legend": "none", "domains": {"clk": {}}, "edges": [],
+                "blocks": [{"id": "x", "domain": "clk", "role": "r", "row": 0, "col": 0}]}
+        ids = []
+        for name, role in (("palette", {}), ("explicit", {"color": "#DBEAFE"})):
+            spec_path = tmp / f"{name}.json"
+            out = tmp / f"{name}.svg"
+            spec_path.write_text(json.dumps(dict(base, roles={"r": role})), encoding="utf-8")
+            run([PY, RENDER, "--theme", "auto", str(spec_path), str(out)],
+                label=f"auto-scope-{name}")
+            if not out.is_file():
+                return
+            m = re.search(r'<svg id="(hd-[0-9a-f]+)"', out.read_text(encoding="utf-8"))
+            ids.append(m.group(1) if m else None)
+        if None in ids or ids[0] == ids[1]:
+            FAILURES.append(f"[auto-scope] dark-only difference shares a scope id: {ids}")
+
+
+def test_validator_flags_loop_on_net_member() -> None:
+    """A net member that detours is a LOOP like any other wire.
+
+    Its sibling's trunk runs along the straight path; that is the net's own
+    wire, not a lane conflict, so it must not excuse the detour."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        svg = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="200" '
+            'viewBox="0 0 420 200">\n'
+            '  <rect id="a" x="10"  y="40" width="80" height="40" fill="#42A5F5" '
+            'stroke="#0D47A1"/>\n'
+            '  <rect id="b" x="300" y="40" width="80" height="40" fill="#42A5F5" '
+            'stroke="#0D47A1"/>\n'
+            '  <rect id="c" x="300" y="120" width="80" height="40" fill="#42A5F5" '
+            'stroke="#0D47A1"/>\n'
+            '  <path id="loop" d="M 90,60 L 120,60 L 120,100 L 270,100 L 270,60 L 300,60" '
+            'stroke="#000" stroke-width="2" fill="none" data-net="a/n/right"/>\n'
+            '  <path id="trunk" d="M 90,60 L 200,60 L 200,140 L 300,140" '
+            'stroke="#000" stroke-width="2" fill="none" data-net="a/n/right"/>\n'
+            '</svg>\n'
+        )
+        out = tmp / "netloop.svg"
+        out.write_text(svg, encoding="utf-8")
+        proc = run([PY, VALIDATE, str(out)], expect_rc=1, label="validate-net-loop")
+        if "LOOP: arrow 'loop'" not in proc.stdout:
+            FAILURES.append(f"[validate-net-loop] expected LOOP on the net member, "
+                            f"got: {proc.stdout.strip()!r}")
+
+
+def test_net_identity_includes_face_and_escapes() -> None:
+    """`data-net` names one tree: the source face is part of it, and ids
+    containing `/` cannot make two different nets look like one."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "a/b", "domain": "clk", "row": 0, "col": 0},
+                {"id": "a", "domain": "clk", "row": 1, "col": 0},
+                {"id": "x", "domain": "clk", "row": 0, "col": 1},
+                {"id": "y", "domain": "clk", "row": 1, "col": 1},
+            ],
+            "edges": [
+                {"from": "a/b", "to": "x", "net": "c", "width": 1},
+                {"from": "a", "to": "y", "net": "b/c", "width": 1},
+            ],
+        }
+        spec_path = tmp / "ids.json"
+        out = tmp / "ids.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, RENDER, str(spec_path), str(out)], label="net-ids-render")
+        if out.is_file():
+            nets = re.findall(r'data-net="([^"]*)"', out.read_text(encoding="utf-8"))
+            if len(nets) != 2 or len(set(nets)) != 2:
+                FAILURES.append(f"[net-ids] two different nets share a data-net: {nets}")
+
+
+def test_spec_validator_reports_non_object_route_on_net() -> None:
+    """A malformed `route` on a net member is a spec error, not a traceback."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "domains": {"clk": {}},
+            "blocks": [
+                {"id": "a", "domain": "clk", "row": 0, "col": 0},
+                {"id": "b", "domain": "clk", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "net": "n", "width": 1,
+                       "route": "direct"}],
+        }
+        path = tmp / "route_str.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(path)], expect_rc=1, label="net-route-str")
+        if "'route' must be an object" not in proc.stdout or "Traceback" in proc.stderr:
+            FAILURES.append(f"[net-route-str] expected a spec error, got "
+                            f"stdout={proc.stdout!r} stderr={proc.stderr!r}")
+
+
+def test_column_lanes_stop_above_notes() -> None:
+    """Notes are a footnote under the drawing, not inside a clock domain."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "notes": ["First footnote.", "Second footnote."],
+            "domains": {"clk": {}, "io": {}},
+            "lanes": {"clk": {"cols": [0]}, "io": {"cols": [1]}},
+            "blocks": [
+                {"id": "a", "domain": "clk", "row": 0, "col": 0},
+                {"id": "b", "domain": "io", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "b", "width": 8}],
+        }
+        spec_path = tmp / "lanes_notes.json"
+        out = tmp / "lanes_notes.svg"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, RENDER, str(spec_path), str(out)], label="lanes-notes-render")
+        if not out.is_file():
+            return
+        run([PY, VALIDATE, str(out)], label="lanes-notes-validate")
+        svg = out.read_text(encoding="utf-8")
+        note_ys = [float(y) for y in re.findall(
+            r'<text[^>]* y="([\d.]+)"[^>]*data-role="note"', svg)]
+        lanes = re.findall(r'<rect id="lane_\w+" x="[\d.]+" y="([\d.]+)" '
+                           r'width="[\d.]+" height="([\d.]+)"', svg)
+        if len(note_ys) != 2 or len(lanes) != 2:
+            FAILURES.append(f"[lanes-notes] expected 2 notes and 2 lanes, got "
+                            f"{note_ys} / {lanes}")
+            return
+        # A note's glyphs reach about one font size (13px) above its baseline.
+        top_of_notes = min(note_ys) - 13
+        for y, h in lanes:
+            if float(y) + float(h) > top_of_notes:
+                FAILURES.append(f"[lanes-notes] lane bottom {float(y) + float(h)} runs "
+                                f"into the notes (top {top_of_notes})")
+
+
 def main() -> int:
     test_validator_fixture()
     test_spec_validator_passes_on_test_spec()
@@ -2562,6 +2831,12 @@ def main() -> int:
     test_renderer_soc_sample()
     test_renderer_mjpeg_sample()
     test_net_spec_rules()
+    test_net_branches_price_the_trunk()
+    test_validator_flags_loop_on_net_member()
+    test_auto_theme_scope_tracks_dark()
+    test_net_identity_includes_face_and_escapes()
+    test_spec_validator_reports_non_object_route_on_net()
+    test_column_lanes_stop_above_notes()
     test_renderer_opentitan_sample()
     test_renderer_opentitan_depth2_sample()
     test_renderer_depth2_sample()

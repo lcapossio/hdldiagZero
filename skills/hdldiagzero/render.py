@@ -31,6 +31,7 @@ not cross on the way out of a block.
 
 import argparse
 import copy
+import hashlib
 import itertools
 import json
 import math
@@ -542,6 +543,16 @@ def net_key(e, from_side):
     return (e["from"], net, from_side) if net else None
 
 
+def net_attr_value(key):
+    """`data-net` for a net key: readable, and equal only for equal keys.
+
+    Ids and net names are free-form, so each part has its backslashes and
+    slashes escaped before joining; a bare `from/net` made `a/b` + `c` and
+    `a` + `b/c` the same net, and dropping the face merged two separate
+    trees."""
+    return "/".join(str(p).replace("\\", "\\\\").replace("/", "\\/") for p in key)
+
+
 def route_all(spec, blocks_by_id, g):
     """Assign each edge a side and a port position on both of its blocks.
 
@@ -630,7 +641,7 @@ def esc(s):
             .replace('"', "&quot;").replace("'", "&apos;"))
 
 
-def region_rect(info, g, content_y0, grid_w, canvas_w, canvas_h, span_canvas_w):
+def region_rect(info, g, content_y0, grid_w, canvas_w, regions_h, span_canvas_w):
     rows = info.get("rows") or []
     cols = info.get("cols") or []
     if rows:
@@ -648,7 +659,7 @@ def region_rect(info, g, content_y0, grid_w, canvas_w, canvas_h, span_canvas_w):
         x2 = (g["margin"] + cmax * (g["cell_w"] + g["gutter_x"])
               + g["cell_w"] + LANE_PAD_BOT)
         y1 = content_y0 + LANE_SIDE_PAD
-        y2 = canvas_h - LANE_SIDE_PAD
+        y2 = regions_h - LANE_SIDE_PAD
     else:
         return None
     return x1, y1, x2, y2
@@ -725,7 +736,7 @@ def build_svg(spec, theme_name, quiet=False):
     # Fill in domain fill / border from the palette when missing.
     domains = spec.setdefault("domains", {})
     palette_idx = 0
-    for name, info in domains.items():
+    for info in domains.values():
         fill, border = DEFAULT_DOMAIN_PALETTE[palette_idx % len(DEFAULT_DOMAIN_PALETTE)]
         if not info.get("color"):
             info["color"] = fill
@@ -840,6 +851,7 @@ def build_svg(spec, theme_name, quiet=False):
         (0, 0, grid_w, grid_h - title_h),
     )
 
+    edge_nets = [net_key(e, fs) for e, _, _, fs, _ in routed]
     requests = []
     request_edge = []
     for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
@@ -853,7 +865,7 @@ def build_svg(spec, theme_name, quiet=False):
             "to_rect": raw_rects[block_index[e["to"]]],
             "from_idx": block_index[e["from"]],
             "to_idx": block_index[e["to"]],
-            "net": net_key(e, fs),
+            "net": edge_nets[idx],
         })
         request_edge.append(idx)
     searched, junctions = route_all_edges(lattice, requests)
@@ -893,14 +905,13 @@ def build_svg(spec, theme_name, quiet=False):
     # where any other member of the net leaves the shared trunk; on the trunk
     # it would sit on wire that every member draws.
     label_paths = {}
-    for e, *_, pts, eid in rendered_edges:
-        if not e.get("net"):
+    for edge_idx, (e, *_, pts, eid) in enumerate(rendered_edges):
+        key = edge_nets[edge_idx]
+        if key is None:
             continue
         own = pts
         net_junctions = [
-            j for idx, j in junction_by_edge.items()
-            if (spec["edges"][idx]["from"], spec["edges"][idx].get("net"))
-            == (e["from"], e["net"])
+            j for idx, j in junction_by_edge.items() if edge_nets[idx] == key
         ]
         for j in net_junctions:
             tail = path_after(own, j)
@@ -987,19 +998,28 @@ def build_svg(spec, theme_name, quiet=False):
     for _, _, x2, y2 in bound_boxes:
         content_right = max(content_right, x2)
         content_bottom = max(content_bottom, y2)
-    # Round up so the canvas dims stay integers and always fully enclose the
-    # (possibly fractional) content extents.
-    # Notes are a footnote under everything else, legend card included, and
-    # the canvas widens if one runs past the drawing.
+    # Column lanes and bands run to the bottom of the drawing, which ends
+    # above the notes: the footnotes are not inside any clock domain.
+    regions_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
+    # Notes are a footnote under everything else, legend card and background
+    # regions included, and the canvas widens if one runs past the drawing.
     notes = spec.get("notes") or []
     notes_y0 = 0
     if notes:
         if has_legend:
             content_bottom = max(content_bottom, title_h + LEGEND_PAD_OUTER + legend_h)
+        for regions in (spec.get("bands"), spec.get("lanes")):
+            for info in (regions.values() if isinstance(regions, dict) else ()):
+                rect = region_rect(info, g, content_y0, grid_w, grid_w, regions_h,
+                                   span_canvas_w=False)
+                if rect is not None:
+                    content_bottom = max(content_bottom, rect[3])
         notes_y0 = content_bottom + 30
         content_bottom = notes_y0 + NOTE_STEP * (len(notes) - 1) + 4
         widest = max(text_width(n, 13) for n in notes)
         content_right = max(content_right, g["margin"] + widest - legend_area_w)
+    # Round up so the canvas dims stay integers and always fully enclose the
+    # (possibly fractional) content extents.
     canvas_w = math.ceil(max(grid_w, content_right + g["margin"]) + legend_area_w)
     canvas_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
 
@@ -1087,7 +1107,7 @@ def build_svg(spec, theme_name, quiet=False):
     if isinstance(spec_bands, dict) and spec_bands:
         for bid, info in spec_bands.items():
             rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, canvas_h,
+                info, g, content_y0, grid_w, canvas_w, regions_h,
                 span_canvas_w=False,
             )
             if rect is None:
@@ -1104,7 +1124,7 @@ def build_svg(spec, theme_name, quiet=False):
     if isinstance(spec_lanes, dict) and spec_lanes:
         for dname, info in spec_lanes.items():
             rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, canvas_h,
+                info, g, content_y0, grid_w, canvas_w, regions_h,
                 span_canvas_w=True,
             )
             if rect is None:
@@ -1239,7 +1259,7 @@ def build_svg(spec, theme_name, quiet=False):
 
     mask_attr = ' mask="url(#edge-label-clearance)"' if label_infos else ""
 
-    for e, from_pt, to_pt, attrs, pts, eid in rendered_edges:
+    for edge_idx, (e, from_pt, to_pt, attrs, pts, eid) in enumerate(rendered_edges):
         d = path_d(pts)
         dash_attr = f' stroke-dasharray="{attrs["dash"]}"' if attrs.get("dash") else ""
         # `dir: "both"` is how a bus that carries traffic in both directions
@@ -1250,8 +1270,8 @@ def build_svg(spec, theme_name, quiet=False):
             start_attr = f' marker-start="url(#{attrs["marker"]}-start)"'
         # Members of a net overlap along their shared trunk on purpose; the
         # validator reads data-net to tell that apart from two wires colliding.
-        net_attr = (f' data-net="{esc(e["from"])}/{esc(e["net"])}"'
-                    if e.get("net") else "")
+        key = edge_nets[edge_idx]
+        net_attr = f' data-net="{esc(net_attr_value(key))}"' if key else ""
         out.append(f'  <path id="{esc(eid)}" d="{d}" '
                    f'stroke="{attrs["stroke"]}" stroke-width="{attrs["stroke_width"]}" '
                    f'fill="none" marker-end="url(#{attrs["marker"]})"{start_attr}'
@@ -1392,6 +1412,11 @@ def merge_auto_theme(light, dark):
     attributes, and a renderer without CSS falls back to the light theme.
     The canvas background moves from the inline `style` (which would beat the
     stylesheet) into the stylesheet itself.
+
+    Every rule is scoped to an id on the root `<svg>`, derived from the
+    drawing so it is stable across renders. An SVG inlined into an HTML page
+    shares the page's stylesheet: a bare `svg` selector painted every SVG on
+    the page, and two inlined diagrams overrode each other's classes.
     """
     if len(light) != len(dark):
         raise RuntimeError("auto theme: light and dark renders diverged")
@@ -1426,19 +1451,28 @@ def merge_auto_theme(light, dark):
         texts = _TAG_RE.split(lline)
         out.append("".join(t + m for t, m in zip(texts, [*merged, ""])))
 
+    # Both renders feed the id: two specs can draw the same light theme yet
+    # differ in dark (an explicit role colour), and sharing an id would let
+    # one's dark rules repaint the other. Length-prefixed, so no split of the
+    # two texts is ambiguous.
+    light_text, dark_text = "\n".join(light), "\n".join(dark)
+    digest = hashlib.sha1(f"{len(light_text)}:{light_text}{dark_text}".encode())
+    root = "hd-" + digest.hexdigest()[:10]
     dark_rules = [
-        f"      .{cls} {{ {'; '.join(f'{k}: {v}' for k, v in css)} }}"
+        f"      #{root} .{cls} {{ {'; '.join(f'{k}: {v}' for k, v in css)} }}"
         for css, cls in classes.items()
     ]
     style = ["  <style>"]
     if backgrounds:
-        style.append(f"    svg {{ {backgrounds[0]} }}")
-        dark_rules.insert(0, f"      svg {{ {backgrounds[1]} }}")
+        style.append(f"    #{root} {{ {backgrounds[0]} }}")
+        dark_rules.insert(0, f"      #{root} {{ {backgrounds[1]} }}")
     style += ["    @media (prefers-color-scheme: dark) {", *dark_rules, "    }",
               "  </style>"]
     # Ahead of everything it styles, but after <title>, which accessibility
     # tools expect as the first child.
-    at = next(i for i, line in enumerate(out) if line.startswith("<svg")) + 1
+    at = next(i for i, line in enumerate(out) if line.startswith("<svg"))
+    out[at] = out[at].replace("<svg ", f'<svg id="{root}" ', 1)
+    at += 1
     if out[at].lstrip().startswith("<title>"):
         at += 1
     return out[:at] + style + out[at:]

@@ -577,7 +577,10 @@ def check_perpendicular_ports(blocks, arrows):
 
 def direct_route_has_channel_conflict(direct, arrow, arrows, texts):
     for other in arrows:
-        if other is arrow or other.id.startswith("legend-arrow"):
+        if (other is arrow or other.id.startswith("legend-arrow")
+                or same_net(arrow, other)):
+            # A straight member wire would run along its own net's trunk,
+            # which is sharing, not a conflict.
             continue
         for seg in segments(other):
             if not is_parallel(direct, seg):
@@ -603,8 +606,7 @@ def check_unnecessary_loops(blocks, arrows, texts):
     """
     violations = []
     for a in arrows:
-        if a.id.startswith("legend-arrow") or a.net:
-            # A net member detours along its shared trunk by design.
+        if a.id.startswith("legend-arrow"):
             continue
         if len(a.points) < 3:
             continue

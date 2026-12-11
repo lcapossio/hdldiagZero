@@ -10,7 +10,8 @@
   identifiers. The spec validator and the SVG validator measure it at
   monospace width.
 - `subtitle` (a muted line under the title) and `notes` (italic footnotes
-  under the drawing and legend; the canvas widens to fit).
+  under the drawing, legend and lanes; the canvas widens to fit, and column
+  lanes stop above them).
 - `lines` blocks: detail lines after the first are now weight 400 at 85%
   opacity, so the block's name reads first. Samples with `lines` blocks were
   regenerated; geometry is unchanged.
@@ -19,8 +20,10 @@
   `prefers-color-scheme`. It is the light render plus a stylesheet that turns
   each themed colour into its dark value, built by rendering both themes and
   merging them, so it can never drift from `light` / `dark`. Viewers without
-  CSS show light. SKILL.md now makes `auto` the default for README output,
-  where a fixed theme is a black slab in light mode or a glare in dark mode.
+  CSS show light. The stylesheet is scoped to an id on the root `<svg>`, so
+  an SVG inlined into an HTML page restyles nothing else on it. SKILL.md now
+  makes `auto` the default for README output, where a fixed theme is a black
+  slab in light mode or a glare in dark mode.
 - `control` edge kind (amber dashed) for controller-to-stage sequencing, so a
   frame FSM's start / flush / select wires read apart from the datapath.
   SKILL.md now says to keep that fan-out instead of hiding it as control
@@ -28,7 +31,10 @@
 - `net` on edges: a fan-out drawn as one tree. Members share a source port and
   trunk; later members branch off the tree wherever it is cheapest (a
   multi-start search over the same lattice), with a junction dot at each
-  branch and each label on its own branch.
+  branch and each label on its own branch. A branch pays for the trunk it
+  rides, so a target in line with the source still gets a straight wire, and
+  LOOP still applies to net members. Each face of the source is its own tree,
+  in the router and in the SVG's `data-net`.
 - `roles` + block `role`: colour by function. In a single-clock design every
   block shared one domain colour, which told the reader nothing; the legend
   lists roles under *Functions* and drops a domain only role blocks use.

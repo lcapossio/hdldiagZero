@@ -42,7 +42,7 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `subtitle` | string | optional | One line under the title in muted type: block order, clocking, languages - context a reader needs before the blocks. |
 | `notes`   | string[] | optional | Footnote lines under the drawing (and under the legend), in muted italics. For caveats that belong to no single block, such as "output has no backpressure". The canvas widens to fit. |
 | `top`     | string | optional  | Informational; identifies the top module. |
-| `theme`   | string | optional  | `"light"` (default), `"dark"`, or `"auto"`. `auto` draws the light theme and adds a `prefers-color-scheme: dark` stylesheet that switches it to the dark theme, so one SVG suits both GitHub themes; viewers without CSS show light. |
+| `theme`   | string | optional  | `"light"` (default), `"dark"`, or `"auto"`. `auto` draws the light theme and adds a `prefers-color-scheme: dark` stylesheet that switches it to the dark theme, so one SVG suits both GitHub themes; viewers without CSS show light. The stylesheet is scoped to an id on the root `<svg>`, so inlining the SVG in a web page leaves the page's other SVGs alone. |
 | `legend`  | bool \| string | optional | `true` / `"right"` (default), `false` / `"none"` to hide, or `"compact"` to show only clock-domain colors. |
 | `grid`    | object | optional  | Grid sizing overrides; see *grid*. |
 | `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external or coloured by `role`. |
@@ -204,8 +204,9 @@ other end to geometry, which is usually what you want.
 One controller driving several stages is one fan-out, not five wires. Give
 those edges a shared `net` and the router draws a trunk from one port on the
 source, branching (with a junction dot) wherever each target is cheapest to
-reach. Each member keeps its own `to`, label and arrowhead; its label sits on
-its own branch, not on the shared trunk.
+reach, counting the trunk it rides: a target in line with the source still
+gets a straight wire. Each member keeps its own `to`, label and arrowhead;
+its label sits on its own branch, not on the shared trunk.
 
 Members must share `from` and `kind`, and cannot use `dir: "both"` or
 `route.points`. Members that leave different faces of the source form one
