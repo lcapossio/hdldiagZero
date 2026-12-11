@@ -87,13 +87,15 @@ before calling the renderer.
   must match `^\d+b?$|^[\w/+\- ]{1,24}$` so they stay readable and cannot be
   abused as arbitrary diagram text.
 - `route.mode` (if set) is `"auto"`, `"direct"`, or `"orthogonal"`.
+  `"direct"` cannot be combined with `from_side` / `to_side`: the single-bend
+  route ignores blocks, so it cannot honour a face hint safely.
 - `route.points` (if set) is a list of at least two `[x, y]` pairs with numeric
   coords. **Consecutive points must share x or y** - diagonal segments are
   rejected; insert an orthogonal waypoint instead.
 - `label.dx` and `label.dy` are numeric; `label.segment` is int; `label.t` is
   in `[0, 1]`.
 - `net` is a non-empty string. Members of one `(from, net)` share a `kind`
-  and use neither `dir: "both"` nor `route.points`.
+  and use none of `dir: "both"`, `route.points` or `route.mode: "direct"`.
 
 **Grid**
 - All keys are known (`cell_w`, `cell_h`, `gutter_x`, `gutter_y`, `margin`).
@@ -200,7 +202,9 @@ turns. Add a short stub:
 ### LOOP
 The connected ports are collinear, face each other, and have no intervening
 block, but the route still leaves the direct segment and comes back. Remove
-the extra waypoints or set `route.mode: "direct"`. If the detour exists to
+the extra waypoints or set `route.mode: "direct"` (on a hinted edge, drop
+the `from_side` / `to_side` hint instead; on a `net` member, neither applies -
+the router owns the trunk). If the detour exists to
 avoid a text label, prefer moving the label with `label.dx` / `label.dy`;
 block-to-block geometry should stay direct.
 

@@ -585,10 +585,12 @@ def validate(spec):
         # 'direct' is the single-bend route, which knows nothing of the blocks
         # in its way. A face hint can ask it for a pair it cannot draw (right
         # to right along one row runs straight through every block between),
-        # so a hinted wire is always left to the router.
+        # so a hinted wire is always left to the router. Waypoints override
+        # the mode outright, so with 'points' the single-bend route never runs.
         route = e.get("route")
         hinted = [f for f in ("from_side", "to_side") if e.get(f) is not None]
-        if isinstance(route, dict) and route.get("mode") == "direct" and hinted:
+        if (isinstance(route, dict) and route.get("mode") == "direct"
+                and not route.get("points") and hinted):
             errors.append(
                 f"{prefix}: 'route.mode: direct' cannot be combined with "
                 f"{' / '.join(hinted)}; drop 'direct' and the router honours "

@@ -53,6 +53,9 @@ SHARE_COST = 900.0
 # SPACING rule draws the line at 15px, so the router aims comfortably past it.
 NEAR_COST = 240.0
 MIN_LANE_SEP = 20.0
+# Closest the outer ring lane comes to the left / top canvas edge: enough for
+# half of the widest stroke (2.5px) to stay on the canvas.
+RING_EDGE_PAD = 4.0
 
 # Sub-lanes placed across each free band. A band gets lines at these fractions
 # of its width, so several wires can run down one gutter without touching.
@@ -95,15 +98,23 @@ def _axis_lines(obstacles, lo_bound, hi_bound, axis):
         for f in BAND_FRACTIONS:
             lines.add(a + (b - a) * f)
     # Outer ring: wires that have to go around everything need a lane outside
-    # the block field on each side, two clearances out. The canvas cannot grow
-    # left or up, so on the low side the lane comes in to stay a clearance off
-    # the canvas edge (on the edge itself it clips half the stroke, or runs
-    # under the title bar) - but never inside the blocks' clearance, or the
-    # wires that need it become unroutable. The canvas grows right and down
-    # to fit any path, so the high side needs no clamp.
-    lines.add(max(edges[0] - CLEARANCE * 2,
-                  min(lo_bound + CLEARANCE, edges[0] - CLEARANCE)))
-    lines.add(edges[-1] + CLEARANCE * 2)
+    # the block field on each side, a full lane separation beyond the port
+    # stubs (which sit CLEARANCE off every face). Any closer and a second
+    # wire on the ring is priced as hugging the stub lane, so the search
+    # runs it along its own block's face instead. The canvas cannot grow left
+    # or up. Where the full ring still lands on the canvas, it stays there:
+    # separation decides whether wires validate, while a lane within a stroke
+    # of the edge only shaves the stroke. Only where the ring would land off
+    # the canvas (or under the title bar) does it come in, to RING_EDGE_PAD
+    # off the edge - but never inside the blocks' clearance, or the wires
+    # that need it become unroutable. The canvas grows right and down to fit
+    # any path, so the high side needs no clamp.
+    ring = CLEARANCE + MIN_LANE_SEP
+    low = edges[0] - ring
+    if low < lo_bound:
+        low = min(lo_bound + RING_EDGE_PAD, edges[0] - CLEARANCE)
+    lines.add(low)
+    lines.add(edges[-1] + ring)
     return sorted(lines)
 
 

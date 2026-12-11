@@ -64,16 +64,18 @@
   edge's id (`a`->`b` twice next to `a`->`b-2`).
 - A non-list `lines` is reported as a spec error instead of a `TypeError`:
   the geometry checks now run only on a structurally valid spec.
-- The router's outer bypass lane keeps a clearance off the left / top canvas
-  edge where the margin allows; it sat on the edge itself, clipping half the
-  stroke, or under the title. It never comes inside the blocks' clearance, so
-  a small `grid.margin` still leaves a wire a way around the row.
+- The router's outer bypass lane sits a full lane separation beyond the port
+  stubs, so two wires going round the row both use it cleanly. At the default
+  margin it no longer runs on the canvas edge (clipping half the stroke) or
+  under the title; where the margin is too small for that, it comes in to
+  stay on the canvas, but never inside the blocks' clearance.
 - Hand-routed (`route.points`) and `direct` wires are priced into the search,
   so an automatic route no longer lays itself on top of one.
 - `route.mode: "direct"` is rejected on a `net` member (the router draws the
   shared trunk, as with `route.points`) and together with `from_side` /
-  `to_side`: the single-bend route ignores blocks, so `right` -> `right`
-  along one row ran straight through every block in between.
+  `to_side` unless `route.points` overrides it: the single-bend route ignores
+  blocks, so `right` -> `right` along one row ran straight through every
+  block in between.
 
 ### Routing
 

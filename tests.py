@@ -1949,12 +1949,13 @@ def test_explicit_label_offsets_apply_on_both_axes() -> None:
 def test_outer_lane_stays_inside_canvas() -> None:
     """The bypass lane around the block field is routable and on the canvas.
 
-    Low side: a clearance off the canvas edge when the margin allows it, and
-    never inside the blocks' clearance halo. High side: outside the halo (the
-    canvas grows to fit it)."""
+    It sits a full lane separation beyond the port stubs (CLEARANCE off each
+    face) wherever that is still on the canvas; otherwise it comes in to stay
+    on the canvas, but never inside the blocks' clearance halo."""
     routing = _skill_module("routing")
     c = routing.CLEARANCE
-    for margin in (36.0, 16.0):
+    ring = c + routing.MIN_LANE_SEP
+    for margin in (60.0, 36.0, 32.0, 16.0):
         block = (margin, margin, margin + 220.0, margin + 100.0)
         for axis, i0, i1 in (("x", 0, 2), ("y", 1, 3)):
             hi = block[i1] + margin
@@ -1965,10 +1966,17 @@ def test_outer_lane_stays_inside_canvas() -> None:
                     f"{tag} outer lanes {lines[0]:.1f} / {lines[-1]:.1f} sit "
                     f"inside the block clearance ({block[i0]:.0f}..{block[i1]:.0f})"
                 )
-            if margin >= 2 * c and lines[0] < c:
+            if lines[0] < 0.0:
+                FAILURES.append(f"{tag} low outer lane at {lines[0]:.1f} is off the canvas")
+            if lines[-1] < block[i1] + ring - 1e-6:
                 FAILURES.append(
-                    f"{tag} low outer lane at {lines[0]:.1f} is within a "
-                    f"clearance of the canvas edge"
+                    f"{tag} high outer lane at {lines[-1]:.1f} is closer than a lane "
+                    f"separation to the port stubs at {block[i1] + c:.0f}"
+                )
+            if margin >= ring and lines[0] > block[i0] - ring + 1e-6:
+                FAILURES.append(
+                    f"{tag} low outer lane at {lines[0]:.1f} is closer than a lane "
+                    f"separation to the port stubs at {block[i0] - c:.0f}"
                 )
 
 
@@ -2001,6 +2009,34 @@ def test_small_margin_wire_routes_around_row() -> None:
         run([PY, VALIDATE, str(tmp / "m16.svg")], label="small-margin-validate")
 
 
+def test_two_wires_share_outer_ring() -> None:
+    """Two wires that both go round the row over the top must both use the
+    ring cleanly; with the ring too near the stub lane the second ran along
+    its own block's face (PERPENDICULAR)."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        for side in ("top", "bottom"):
+            spec = {
+                "legend": False,
+                "domains": {"d": {"color": "#42A5F5"}},
+                "blocks": [
+                    {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0},
+                    {"id": "c", "label": "C", "domain": "d", "row": 0, "col": 2},
+                    {"id": "d", "label": "D", "domain": "d", "row": 0, "col": 3},
+                ],
+                "edges": [
+                    {"from": "a", "to": "d", "kind": "generic", "width": 32,
+                     "from_side": side, "to_side": side},
+                    {"from": "a", "to": "c", "kind": "generic", "width": 4,
+                     "from_side": side, "to_side": side},
+                ],
+            }
+            svg, _ = _render_spec(tmp, f"ring-{side}", spec, f"ring-{side}-render")
+            if svg is not None:
+                run([PY, VALIDATE, str(tmp / f"ring-{side}.svg")],
+                    label=f"ring-{side}-validate")
+
+
 def test_spec_validator_rejects_direct_with_hints_or_net() -> None:
     """`route.mode: direct` cannot honour a face hint or share a net trunk."""
     with _tmpdir() as tmp:
@@ -2020,6 +2056,16 @@ def test_spec_validator_rejects_direct_with_hints_or_net() -> None:
                      {"from": "a", "to": "c", "kind": "control", "net": "go"}],
                     "a net member cannot use 'route.mode: direct'"),
         }
+        # Waypoints override the mode, so a hint beside them is not rejected.
+        ok_path = tmp / "direct-points.json"
+        ok_path.write_text(json.dumps({
+            "domains": {"d": {"color": "#42A5F5"}}, "blocks": blocks,
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": 8,
+                       "from_side": "right",
+                       "route": {"mode": "direct",
+                                 "points": [[256, 81], [476, 81]]}}],
+        }), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(ok_path)], label="direct-points")
         for name, (edges, needle) in cases.items():
             spec_path = tmp / f"direct-{name}.json"
             spec_path.write_text(json.dumps({
@@ -3185,6 +3231,7 @@ def main() -> int:
     test_explicit_label_offsets_apply_on_both_axes()
     test_outer_lane_stays_inside_canvas()
     test_small_margin_wire_routes_around_row()
+    test_two_wires_share_outer_ring()
     test_spec_validator_rejects_direct_with_hints_or_net()
     test_net_member_explicit_label_segment_uses_full_path()
     test_duplicate_edge_ids_never_collide()
