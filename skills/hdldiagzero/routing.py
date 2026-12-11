@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Obstacle-aware orthogonal wire router.
 
 Author: Leonardo Capossio - bard0 design - hello@bard0.com

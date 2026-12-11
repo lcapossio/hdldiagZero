@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared text metrics and orthogonal-geometry primitives.
 
 Author: Leonardo Capossio - bard0 design - hello@bard0.com

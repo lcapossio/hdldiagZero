@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Grid placement model: where a block lands and what text it draws.
 
 Author: Leonardo Capossio - bard0 design - hello@bard0.com
