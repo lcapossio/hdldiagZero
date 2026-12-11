@@ -12,6 +12,7 @@ Year:   2026
 
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -2002,7 +2003,7 @@ def test_small_margin_wire_routes_around_row() -> None:
         svg, proc = _render_spec(tmp, "m16", spec, "small-margin-render")
         if svg is None:
             return
-        if "no clear channel" in (proc.stderr or ""):
+        if "no path at all" in (proc.stderr or ""):
             FAILURES.append(
                 f"[small-margin-render] fell back to a direct route: {proc.stderr.strip()!r}"
             )
@@ -2184,6 +2185,234 @@ def test_router_avoids_fixed_wires() -> None:
         )
 
 
+def _block_rect(svg: str, block_id: str):
+    """(x1, y1, x2, y2) of a rendered block, by its spec id."""
+    m = re.search(
+        rf'<rect id="{re.escape(block_id)}" x="([-\d.]+)" y="([-\d.]+)" '
+        rf'width="([\d.]+)" height="([\d.]+)"', svg)
+    x, y, w, h = (float(v) for v in m.groups())
+    return x, y, x + w, y + h
+
+
+def _wire_gap_to_block(points, rect) -> float:
+    """Smallest distance from an orthogonal wire to a rectangle (0 if inside)."""
+    rx1, ry1, rx2, ry2 = rect
+    gaps = []
+    for (x1, y1), (x2, y2) in itertools.pairwise(points):
+        dx = max(rx1 - max(x1, x2), 0.0, min(x1, x2) - rx2)
+        dy = max(ry1 - max(y1, y2), 0.0, min(y1, y2) - ry2)
+        gaps.append(math.hypot(dx, dy))
+    return min(gaps)
+
+
+def test_validator_warns_wire_near_foreign_block() -> None:
+    """ARROW_NEAR_BLOCK: a wire under 6px from a block it does not connect to.
+
+    a (20..100) wires to b (480..560) round f (200..280, y=100..140), which
+    stands between them. Each wire is otherwise legal, so the run passes
+    and only the warning differs."""
+
+    def svg_with(d: str, label_y: int, extra: str = "") -> str:
+        rect = ('  <rect id="{0}" x="{1}" y="100" width="80" height="40" '
+                'fill="#42A5F5" stroke="#0D47A1" data-role="block"/>\n')
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="240" '
+            'viewBox="0 0 600 240">\n'
+            + rect.format("a", 20) + rect.format("b", 480) + rect.format("f", 200)
+            + extra
+            + f'  <path id="edge_a_to_b" d="{d}" stroke="#000" stroke-width="1.4" '
+            'fill="none" data-role="edge" data-from="a" data-to="b"/>\n'
+            f'  <text x="290" y="{label_y}" font-size="12" text-anchor="middle">8b</text>\n'
+            '</svg>\n'
+        )
+
+    cases = {
+        # A run 2px above f's top face.
+        "2px": ("M 100,120 L 150,120 L 150,98 L 400,98 L 400,120 L 480,120", 92, True),
+        # Exactly the 6px threshold: allowed.
+        "6px": ("M 100,120 L 150,120 L 150,94 L 400,94 L 400,120 L 480,120", 88, False),
+        # A bend on f's top-left corner: 0px, but not a CROSSING.
+        "corner": (("M 100,120 L 150,120 L 150,100 L 200,100 L 200,60 L 400,60 "
+                    "L 400,120 L 480,120"), 54, True),
+        # The last run passes 1px over g, which sits under b's port: the
+        # wire's end is within the 4px attachment slack of g, but data-to
+        # names b, so g still counts as foreign.
+        "end-near": ("M 100,120 L 150,120 L 150,60 L 400,60 L 400,120 L 480,120", 54, True),
+        # Well clear of f.
+        "clear": ("M 100,120 L 150,120 L 150,60 L 400,60 L 400,120 L 480,120", 54, False),
+    }
+    with _tmpdir() as tmp:
+        for name, (d, label_y, want) in cases.items():
+            out = Path(tmp) / f"near-{name}.svg"
+            extra = ('  <rect id="g" x="400" y="121" width="76" height="40" fill="#42A5F5" '
+                     'stroke="#0D47A1" data-role="block"/>\n') if name == "end-near" else ""
+            out.write_text(svg_with(d, label_y, extra), encoding="utf-8")
+            proc = run([PY, VALIDATE, str(out)], label=f"near-block-{name}")
+            got = "ARROW_NEAR_BLOCK: arrow 'edge_a_to_b'" in proc.stdout
+            if got != want:
+                FAILURES.append(
+                    f"[near-block-{name}] expected warning={want}: {proc.stdout.strip()!r}"
+                )
+
+
+def test_adjacent_wired_blocks_route_straight() -> None:
+    """Two wired blocks closer than two clearances still get a straight wire.
+
+    Each stub then lies inside the other block's halo; the router shrinks
+    that halo for this wire only. Without it no step could leave either
+    stub, and the wire fell back to the direct route, a loop through both."""
+    cases = {
+        "w-override": {
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0, "w": 320},
+                {"id": "m", "label": "M", "domain": "d", "row": 0, "col": 1},
+            ],
+            "edges": [{"from": "a", "to": "m", "kind": "generic", "width": 8}],
+        },
+        "narrow-gutter": {
+            "grid": {"gutter_x": 20},
+            "blocks": [
+                {"id": bid, "label": bid.upper(), "domain": "d", "row": 0, "col": col}
+                for col, bid in enumerate("amc")
+            ],
+            "edges": [{"from": "a", "to": "m", "kind": "generic", "width": 8},
+                      {"from": "m", "to": "c", "kind": "generic", "width": 8}],
+        },
+    }
+    for name, body in cases.items():
+        with _tmpdir() as tmp:
+            tmp = Path(tmp)
+            spec = {"legend": False, "domains": {"d": {"color": "#42A5F5"}}, **body}
+            svg, proc = _render_spec(tmp, name, spec, f"adjacent-{name}-render")
+            if svg is None:
+                continue
+            if "warning" in (proc.stderr or ""):
+                FAILURES.append(f"[adjacent-{name}] unexpected warning: {proc.stderr.strip()!r}")
+            for eid, pts in _edge_paths(svg).items():
+                if len(pts) != 2:
+                    FAILURES.append(f"[adjacent-{name}] {eid} is not straight: {pts}")
+            run([PY, VALIDATE, str(tmp / f"{name}.svg")], label=f"adjacent-{name}-validate")
+
+
+def test_staggered_facing_ports_bend_mid_gap() -> None:
+    """Facing ports 15px apart and at different heights bend halfway across.
+
+    Full 12px stubs reach past each other, so the wire had to back up and
+    left a 3px end segment (PERPENDICULAR). The stubs now stop at the middle
+    of the gap and both end segments get half of it."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0, "w": 325},
+                {"id": "m", "label": "M", "domain": "d", "row": 0, "col": 1, "h": 100},
+            ],
+            "edges": [{"from": "a", "to": "m", "kind": "generic", "width": 8}],
+        }
+        svg, proc = _render_spec(tmp, "stagger", spec, "stagger-render")
+        if svg is None:
+            return
+        if "warning" in (proc.stderr or ""):
+            FAILURES.append(f"[stagger] unexpected warning: {proc.stderr.strip()!r}")
+        pts = _edge_paths(svg).get("edge_a_to_m")
+        a, m = _block_rect(svg, "a"), _block_rect(svg, "m")
+        mid = (a[2] + m[0]) / 2
+        if len(pts) != 4 or abs(pts[1][0] - mid) > 0.01 or abs(pts[2][0] - mid) > 0.01:
+            FAILURES.append(f"[stagger] expected one bend at x={mid}: {pts}")
+        # The 15px gap cannot hold the bitwidth label (TEXT_BLOCK), so the
+        # run fails on that; the wire itself must not.
+        out = subprocess.run([PY, VALIDATE, str(tmp / "stagger.svg")],
+                             capture_output=True, text=True, cwd=ROOT, check=False)
+        if "PERPENDICULAR" in out.stdout:
+            FAILURES.append(f"[stagger] {out.stdout.strip()!r}")
+
+
+def test_squeezed_wire_keeps_off_foreign_blocks() -> None:
+    """The cramped retry gives up clearance a step at a time, never all of it.
+
+    Here the wire is walled in at A's stub and has two ways on: a 2px seam
+    between M and N, or around the top. With every halo dropped at once it
+    took the seam, where it vanished into both borders."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0, "w": 320},
+                {"id": "m", "label": "M", "domain": "d", "row": 0, "col": 1, "h": 158},
+                {"id": "n", "label": "N", "domain": "d", "row": 1, "col": 1},
+                {"id": "b", "label": "B", "domain": "d", "row": 1, "col": 2},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": 8,
+                       "from_side": "right"}],
+        }
+        svg, _ = _render_spec(tmp, "slot", spec, "slot-render")
+        if svg is None:
+            return
+        pts = _edge_paths(svg).get("edge_a_to_b")
+        for bid in ("m", "n"):
+            gap = _wire_gap_to_block(pts, _block_rect(svg, bid))
+            if gap < 6.0:
+                FAILURES.append(f"[slot] wire runs {gap:.0f}px from block {bid}: {pts}")
+        run([PY, VALIDATE, str(tmp / "slot.svg")], label="slot-validate")
+
+
+def test_stub_line_overlaps_do_not_grow() -> None:
+    """Ratchet on open bug #33 (no_commit/BUGS.md): wires on a stub line.
+
+    B2's right face carries four ports 18px apart, under the router's 20px
+    lane separation. Since crossings are priced, the wire into a middle port
+    shares 18-30px of B2's stub line with a wire leaving the port above it:
+    the cheapest path the lattice offers. Both diagrams were clean before.
+    Each may keep that one OVERLAP and nothing else, until #33 is fixed -
+    then tighten this to zero."""
+    blocks = [
+        {"id": "b0", "label": "B0", "domain": "d", "row": 0, "col": 3},
+        {"id": "b1", "label": "B1", "domain": "d", "row": 2, "col": 2},
+        {"id": "b2", "label": "B2", "domain": "d", "row": 0, "col": 0},
+        {"id": "b3", "label": "B3", "domain": "d", "row": 0, "col": 2},
+    ]
+    cases = {
+        "m1": [
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 8},
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 8},
+            {"from": "b0", "to": "b2", "kind": "generic", "width": 1, "to_side": "bottom"},
+            {"from": "b2", "to": "b0", "kind": "generic", "width": 32},
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 32},
+            {"from": "b0", "to": "b2", "kind": "generic", "width": 1, "to_side": "bottom"},
+        ],
+        "r112": [
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 8},
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 8},
+            {"from": "b0", "to": "b3", "kind": "generic", "width": 1},
+            {"from": "b0", "to": "b2", "kind": "generic", "width": 1, "from_side": "right", "to_side": "bottom"},
+            {"from": "b2", "to": "b3", "kind": "generic", "width": 8},
+            {"from": "b3", "to": "b0", "kind": "generic", "width": 32},
+            {"from": "b2", "to": "b0", "kind": "generic", "width": 32},
+            {"from": "b1", "to": "b2", "kind": "generic", "width": 32, "from_side": "left"},
+            {"from": "b0", "to": "b2", "kind": "generic", "width": 1, "to_side": "bottom", "net": "n"},
+            {"from": "b1", "to": "b3", "kind": "generic", "width": 1, "from_side": "left"},
+        ],
+    }
+    for name, edges in cases.items():
+        with _tmpdir() as tmp:
+            tmp = Path(tmp)
+            spec = {"legend": False, "domains": {"d": {"color": "#42A5F5"}},
+                    "blocks": blocks, "edges": edges}
+            svg, _ = _render_spec(tmp, name, spec, f"stub-line-{name}-render")
+            if svg is None:
+                continue
+            out = subprocess.run([PY, VALIDATE, str(tmp / f"{name}.svg")],
+                                 capture_output=True, text=True, cwd=ROOT, check=False)
+            found = re.findall(r"^  \d+\. ([A-Z_]+):", out.stdout, re.MULTILINE)
+            if found not in ([], ["OVERLAP"]):
+                FAILURES.append(f"[stub-line-{name}] got worse (bug #33): {out.stdout.strip()!r}")
+
+
 def test_router_charges_crossings_at_lattice_nodes() -> None:
     """A step that ends on another wire crosses it.
 
@@ -2279,6 +2508,10 @@ def test_no_clear_channel_squeezes_past_blocks() -> None:
         err = proc.stderr or ""
         if "no path at all" in err or "no clear channel" not in err:
             FAILURES.append(f"[narrow-render] expected the cramped retry, got {err!r}")
+        pts = _edge_paths(svg).get("edge_a_to_b")
+        gap = _wire_gap_to_block(pts, _block_rect(svg, "m"))
+        if gap < 6.0:
+            FAILURES.append(f"[narrow-render] wire runs {gap:.0f}px from M: {pts}")
         run([PY, VALIDATE, str(tmp / "narrow.svg")], label="narrow-validate")
 
 
@@ -3334,6 +3567,11 @@ def main() -> int:
     test_net_member_explicit_label_segment_uses_full_path()
     test_duplicate_edge_ids_never_collide()
     test_router_avoids_fixed_wires()
+    test_validator_warns_wire_near_foreign_block()
+    test_adjacent_wired_blocks_route_straight()
+    test_staggered_facing_ports_bend_mid_gap()
+    test_squeezed_wire_keeps_off_foreign_blocks()
+    test_stub_line_overlaps_do_not_grow()
     test_router_charges_crossings_at_lattice_nodes()
     test_soc_sample_has_no_crossings()
     test_wire_never_runs_along_own_block_face()

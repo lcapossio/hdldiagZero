@@ -124,12 +124,19 @@ before calling the renderer.
 
 ### CROSSING
 The router goes around blocks. When no channel keeps the clearance, it routes
-again closer to the blocks (stderr: `warning: no clear channel for ...`), which
-can cost SPACING but never a CROSSING. A CROSSING means there was no path
-around the blocks at all, and the renderer fell back to a direct route
-(stderr: `warning: no path at all for ...`). Give it room: widen
-`gutter_x` / `gutter_y`, or move the crowded blocks apart. Do **not** answer
-this with `route.points`.
+again closer to the blocks, at half the clearance and then at a few pixels
+(stderr: `warning: no clear channel for ...`). That can cost SPACING, OVERLAP
+or an `ARROW_NEAR_BLOCK` warning, but never a CROSSING. A CROSSING has one of
+two causes:
+
+- The spec drew the wire itself: `route.mode: "direct"` or `route.points` run
+  straight where they are told, blocks or not. Drop the override and let the
+  router place the wire.
+- There was no path around the blocks at all, and the renderer fell back to
+  a direct route (stderr: `warning: no path at all for ...`). Give it room:
+  widen `gutter_x` / `gutter_y`, or move the crowded blocks apart.
+
+Do **not** answer either with more `route.points`.
 
 ### TEXT_BLOCK on edge labels
 The label is too long for its gutter. In order of cheapness:
@@ -233,6 +240,13 @@ Two wires cross. The router prices crossings heavily, so this means the layout
 left no channel - or the topology is genuinely non-planar, in which case the
 crossing is correct and should stay. Try reordering the blocks so the two
 wires run in different channels.
+
+### ARROW_NEAR_BLOCK
+A wire passes within 6px of a block it does not connect to, where it is hard
+to tell from the block's border. The router keeps 12px and only comes closer
+for a wire with no channel that wide (stderr: `no clear channel`). Widen
+`gutter_x` / `gutter_y`, or move the blocks so the wire has a channel. With
+hand-written `route.points`, move the waypoints off the block.
 
 ### ISOLATED
 A block no wire touches. Usually an edge was dropped; a diagram that draws a

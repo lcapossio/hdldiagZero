@@ -29,8 +29,10 @@ Checks:
 
 Warnings (reported, but never fail the run - these describe legal output that
 is probably not what was meant):
-  ARROW_CROSSING - two wires cross each other.
-  ISOLATED       - a block that no wire attaches to.
+  ARROW_CROSSING  - two wires cross each other.
+  ARROW_NEAR_BLOCK - a wire passes within NEAR_BLOCK_GAP px of a block it
+                   does not connect to, where it reads as part of the border.
+  ISOLATED        - a block that no wire attaches to.
 
 Exit code: 1 if there is at least one violation, else 0. Writes a structured
 report to stdout that the calling agent can feed back into the next generation
@@ -76,6 +78,7 @@ BITWIDTH_MIN_ARROW_LEN = 50.0  # px - arrows shorter than this are exempt from b
 LOOP_EXCESS = 10.0       # px - one small Manhattan nudge before calling a loop
 CANVAS_BOUNDS_TOL = 2.0  # px - content within this of the canvas edge isn't clipped
 CLEARANCE_SLACK = 1.0    # px - endpoint attachment slack on top of EDGE_TOLERANCE
+NEAR_BLOCK_GAP = 6.0     # px - half the router's 12px clearance; closer reads as border
 
 SVG_NS = "http://www.w3.org/2000/svg"
 NS = {"svg": SVG_NS}
@@ -1042,6 +1045,50 @@ def check_arrow_crossings(arrows):
     return warnings
 
 
+def check_arrows_near_blocks(blocks, arrows):
+    """Report wires passing closer than NEAR_BLOCK_GAP to a foreign block.
+
+    The router keeps a 12px clearance, and only gives it up for a wire that
+    has no channel that wide. A wire a few pixels off a block border it does
+    not connect to is hard to tell from the border, and a wire in a seam
+    between two blocks can vanish into both. A warning: the wire is legal and
+    may be the only path, but the layout usually has a better answer. Running
+    into a block is a CROSSING; this rule only covers the gap outside it.
+    """
+    warnings = []
+    for a in arrows:
+        if "legend" in a.id.lower():
+            continue
+        # The renderer names an edge's blocks; trust that over geometry, or
+        # a wire ending close to a foreign block would count as attached to
+        # it. SVGs from elsewhere fall back to endpoints on a block's edge.
+        connected = {a.from_id, a.to_id} - {""}
+        if not connected:
+            connected = {
+                b.id for b in blocks for ep in (a.points[0], a.points[-1])
+                if endpoint_on_rect(ep, b.rect)
+            }
+        for b in blocks:
+            if b.id in connected:
+                continue
+            segs = segments(a)
+            # A wire into the block (or along its border, which seg_rect_clip
+            # counts as inside) is a CROSSING, reported there. One that only
+            # touches a corner is the closest near miss there is: 0px.
+            if any(seg_rect_clip(seg, b.rect) for seg in segs):
+                continue
+            near = [seg_rect_dist(seg, b.rect) for seg in segs]
+            near = [g for g in near if g < NEAR_BLOCK_GAP - 1e-6]
+            if near:
+                warnings.append(
+                    f"ARROW_NEAR_BLOCK: arrow '{a.id}' passes {min(near):.0f}px "
+                    f"from block '{b.label}', which it does not connect to "
+                    f"(the router keeps 12px). Widen the gutter it runs in, "
+                    f"or move the blocks so it has a clear channel."
+                )
+    return warnings
+
+
 def check_isolated_blocks(blocks, arrows):
     """Report blocks no wire touches.
 
@@ -1140,6 +1187,7 @@ def main():
     # into hand-editing the SVG, which is exactly what this skill forbids.
     warnings = []
     warnings += check_arrow_crossings(arrows)
+    warnings += check_arrows_near_blocks(blocks, arrows)
     warnings += check_isolated_blocks(blocks, arrows)
 
     summary = (
