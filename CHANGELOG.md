@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.3.1
+
+### Routing
+
+- Crossings now cost the router something. It prices a wire one lattice step
+  at a time, and every routed wire lies on lattice lines, so a crossing always
+  fell on a node at the end of a step - where the strict crossing test, meant
+  for whole wires, never counts one. `CROSS_COST` was effectively zero. The
+  router now charges a crossing on the step that reaches it. In
+  `sample_soc` the interconnect's two AXI-L wires nest instead of crossing
+  twice (1 ARROW_CROSSING warning to 0); `sample_opentitan_depth2` goes from 8
+  to 7.
+- A wire no longer runs along its own block's face. The search exempted a
+  wire's endpoint blocks from their clearance halo, so it could reach the
+  face line and slide along it, leaving a zero-length end segment drawn on
+  the border (PERPENDICULAR). Endpoint blocks now keep the halo; the stubs
+  sit exactly on its edge, so wires still leave and enter square.
+- A wire with no channel that keeps the clearance is searched again with
+  only the blocks as obstacles, and squeezed past them (stderr: `no clear
+  channel`). The direct fallback, which ignores blocks and so could draw
+  straight through one, is now only for a wire with no path around the
+  blocks at all (stderr: `no path at all`).
+
 ## 1.3.0
 
 ### Diagram language

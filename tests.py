@@ -2165,9 +2165,9 @@ def test_router_avoids_fixed_wires() -> None:
         "from_rect": a, "to_rect": b, "from_idx": 0, "to_idx": 1, "net": None,
     }
     # A fixed wire running exactly where the free search would go.
-    free, _ = routing.route_all_edges(lattice, [req])
+    free, _, _ = routing.route_all_edges(lattice, [req])
     fixed = free[0]
-    found, _ = routing.route_all_edges(lattice, [req], [fixed])
+    found, _, _ = routing.route_all_edges(lattice, [req], [fixed])
     if not found[0]:
         FAILURES.append("[router-fixed] no route found beside a fixed wire")
         return
@@ -2182,6 +2182,104 @@ def test_router_avoids_fixed_wires() -> None:
         FAILURES.append(
             f"[router-fixed] search laid wire over a fixed route: {shared[0]}"
         )
+
+
+def test_router_charges_crossings_at_lattice_nodes() -> None:
+    """A step that ends on another wire crosses it.
+
+    Every routed wire lies on lattice lines, so a crossing always falls on a
+    node, at the end of one step and the start of the next. The strict
+    segments_cross() test never counted one there, so crossings were free."""
+    routing = _skill_module("routing")
+    other = ((50.0, 0.0), (50.0, 20.0))
+    cases = {
+        "ends on it": (((30.0, 10.0), (50.0, 10.0)), True),
+        "starts on it": (((50.0, 10.0), (70.0, 10.0)), False),
+        "reverse, ends on it": (((70.0, 10.0), (50.0, 10.0)), True),
+        "through it": (((30.0, 10.0), (70.0, 10.0)), True),
+        "meets its end (T)": (((30.0, 20.0), (50.0, 20.0)), False),
+        "misses": (((60.0, 10.0), (70.0, 10.0)), False),
+    }
+    for name, (seg, want) in cases.items():
+        if routing._step_crosses(seg, other) != want:
+            FAILURES.append(f"[router-cross-step] {name}: expected {want}")
+    # Two steps that share the crossing node: counted exactly once.
+    steps = [((30.0, 10.0), (50.0, 10.0)), ((50.0, 10.0), (70.0, 10.0))]
+    total = sum(routing._penalty(s, [other]) for s in steps)
+    if total != routing.CROSS_COST:
+        FAILURES.append(
+            f"[router-cross-step] a crossing on a shared node cost {total}, "
+            f"expected one CROSS_COST ({routing.CROSS_COST})"
+        )
+
+
+def test_soc_sample_has_no_crossings() -> None:
+    """The interconnect's two AXI-L wires nest instead of crossing twice."""
+    with _tmpdir() as tmp:
+        out = Path(tmp) / "soc.svg"
+        run([PY, RENDER, "test_spec_soc.json", str(out)], label="soc-crossings-render")
+        proc = run([PY, VALIDATE, str(out)], label="soc-crossings-validate")
+        if proc is not None and "ARROW_CROSSING" in proc.stdout:
+            FAILURES.append(
+                f"[soc-crossings] crossing reported: {proc.stdout.strip()!r}"
+            )
+
+
+def test_wire_never_runs_along_own_block_face() -> None:
+    """Endpoint blocks keep their clearance halo during the search.
+
+    With it shrunk to the bare block, wires sharing a single column's left
+    side ran down their own blocks' faces (zero-length stub, PERPENDICULAR)."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        blocks = [
+            {"id": bid, "label": bid.upper(), "domain": "d", "row": row, "col": 0}
+            for row, bid in enumerate("abcd")
+        ] + [{"id": "x", "label": "X", "domain": "d", "row": 1, "col": 1}]
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": blocks,
+            "edges": [
+                {"from": "a", "to": "d", "kind": "generic", "width": 32,
+                 "from_side": "left", "to_side": "left"},
+                {"from": "b", "to": "d", "kind": "generic", "width": 8,
+                 "from_side": "left", "to_side": "left"},
+                {"from": "a", "to": "c", "kind": "generic", "width": 4,
+                 "from_side": "left", "to_side": "left"},
+                {"from": "x", "to": "b", "kind": "generic", "width": 2},
+            ],
+        }
+        svg, _ = _render_spec(tmp, "own-face", spec, "own-face-render")
+        if svg is not None:
+            run([PY, VALIDATE, str(tmp / "own-face.svg")], label="own-face-validate")
+
+
+def test_no_clear_channel_squeezes_past_blocks() -> None:
+    """A wire with no channel that keeps the clearance is routed closer to the
+    blocks, never through one: the direct fallback ignores blocks."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                # A's width override leaves a 20px gap to M, so A's right-face
+                # stub lands inside M's clearance.
+                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0, "w": 320},
+                {"id": "m", "label": "M", "domain": "d", "row": 0, "col": 1},
+                {"id": "b", "label": "B", "domain": "d", "row": 1, "col": 2},
+            ],
+            "edges": [{"from": "a", "to": "b", "kind": "generic", "width": 8,
+                       "from_side": "right"}],
+        }
+        svg, proc = _render_spec(tmp, "narrow", spec, "narrow-render")
+        if svg is None:
+            return
+        err = proc.stderr or ""
+        if "no path at all" in err or "no clear channel" not in err:
+            FAILURES.append(f"[narrow-render] expected the cramped retry, got {err!r}")
+        run([PY, VALIDATE, str(tmp / "narrow.svg")], label="narrow-validate")
 
 
 def test_install() -> None:
@@ -3236,6 +3334,10 @@ def main() -> int:
     test_net_member_explicit_label_segment_uses_full_path()
     test_duplicate_edge_ids_never_collide()
     test_router_avoids_fixed_wires()
+    test_router_charges_crossings_at_lattice_nodes()
+    test_soc_sample_has_no_crossings()
+    test_wire_never_runs_along_own_block_face()
+    test_no_clear_channel_squeezes_past_blocks()
     test_install()
 
     if FAILURES:

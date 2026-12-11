@@ -123,10 +123,13 @@ before calling the renderer.
 ## Fix recipes
 
 ### CROSSING
-The router goes around blocks, so this means it found no clear channel at all
-and fell back to a direct route (`render.py` warns on stderr when that
-happens). Give it room: widen `gutter_x` / `gutter_y`, or move the crowded
-blocks apart. Do **not** answer this with `route.points`.
+The router goes around blocks. When no channel keeps the clearance, it routes
+again closer to the blocks (stderr: `warning: no clear channel for ...`), which
+can cost SPACING but never a CROSSING. A CROSSING means there was no path
+around the blocks at all, and the renderer fell back to a direct route
+(stderr: `warning: no path at all for ...`). Give it room: widen
+`gutter_x` / `gutter_y`, or move the crowded blocks apart. Do **not** answer
+this with `route.points`.
 
 ### TEXT_BLOCK on edge labels
 The label is too long for its gutter. In order of cheapness:
@@ -188,7 +191,7 @@ is enough.
 Almost always explicit `route.points`: the router leaves and enters
 perpendicular by construction. The one other source is the fallback the
 renderer draws for an edge the search could not place at all - that prints a
-`warning: no clear channel for ...` on stderr, so check there before hunting
+`warning: no path at all for ...` on stderr, so check there before hunting
 the JSON. A route point on a block's left/right side
 must connect to a horizontal segment; a point on a top/bottom side must connect
 to a vertical segment. The segment must point outward from the block before it

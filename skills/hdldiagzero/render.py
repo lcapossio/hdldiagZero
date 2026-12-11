@@ -902,8 +902,12 @@ def build_svg(spec, theme_name, quiet=False):
             "net": edge_nets[idx],
         })
         request_edge.append(idx)
-    searched, junctions = route_all_edges(lattice, requests, fixed_paths)
+    searched, junctions, cramped = route_all_edges(lattice, requests, fixed_paths)
     searched_by_edge = dict(zip(request_edge, searched))
+    squeezed = [
+        f"{routed[idx][0]['from']} -> {routed[idx][0]['to']}"
+        for idx, tight in zip(request_edge, cramped) if tight
+    ]
     # Where each net member leaves its tree, in final (post-title) coordinates.
     junction_by_edge = {
         idx: (j[0], j[1] + content_y0)
@@ -953,12 +957,20 @@ def build_svg(spec, theme_name, quiet=False):
                 own = tail
         label_paths[eid] = own
 
-    if unroutable and not quiet:
+    if squeezed and not quiet:
         print(
             "warning: no clear channel for "
+            + ", ".join(squeezed)
+            + " - routed closer to a block than the clearance. Widen "
+            "`grid.gutter_x` / `gutter_y`, or move the blocks apart.",
+            file=sys.stderr,
+        )
+    if unroutable and not quiet:
+        print(
+            "warning: no path at all for "
             + ", ".join(unroutable)
-            + " - fell back to a direct route. Widen `grid.gutter_x` / "
-            "`gutter_y`, or move the blocks apart.",
+            + " - fell back to a direct route, which can cross blocks. Widen "
+            "`grid.gutter_x` / `gutter_y`, or move the blocks apart.",
             file=sys.stderr,
         )
 

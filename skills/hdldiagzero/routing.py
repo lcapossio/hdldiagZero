@@ -28,11 +28,12 @@ from geometry import (
     EPS,
     collinear_overlap,
     inflate,
+    is_horizontal,
+    is_vertical,
     on_segment,
     parallel_gap,
     path_length,
     seg_rect_clip,
-    segments_cross,
     simplify_path,
 )
 
@@ -127,24 +128,29 @@ class Lattice:
         self.xs_base = _axis_lines(obstacles, x0, x1, "x")
         self.ys_base = _axis_lines(obstacles, y0, y1, "y")
 
-    def blocked(self, seg, allow=()):
-        """Is this segment inside any block it is not allowed to touch?
+    def blocked(self, seg, allow=(), halo=True):
+        """Is this segment inside any block or its clearance halo?
 
-        `allow` names the wire's own two endpoint blocks. They are exempt from
-        the *clearance halo* only: the port stub starts on the block face, so
-        it necessarily begins inside the inflated rect and would otherwise be
-        unroutable. The block itself is still solid. Exempting an endpoint
-        block outright let a port-side hint send the wire straight back
-        through the very block it had just left.
+        With `halo` off, only the bare blocks of other wires are obstacles: the
+        cramped retry for a wire that has no clear channel. It may then run
+        closer than CLEARANCE to a block, which the validator reports, but it
+        still never enters one. The wire's own endpoint blocks keep their halo
+        either way, so even a cramped wire leaves and enters them square.
+
+        `allow` names the wire's own two endpoint blocks. They keep their
+        halo too: the search runs from stub to stub, and the port-to-stub hops
+        are added around its path, never searched. Their halo is only shrunk
+        by EPS, because each stub sits exactly CLEARANCE off its face, on the
+        halo's edge, and seg_rect_clip counts a segment lying on an edge as
+        inside. Exempting the whole halo (shrinking to the bare block) let the
+        search run a wire along its own block's face, where simplify_path
+        folded the stub into a zero-length end segment drawn on the border.
         """
         for i, r in enumerate(self.obstacles):
             if i in allow:
-                # Deflated a hair so a segment running along the face counts as
-                # outside; leaving tangentially is the PERPENDICULAR check's
-                # business, not the obstacle test's.
-                if seg_rect_clip(seg, inflate(self.blocks[i], -EPS)):
-                    return True
-                continue
+                r = inflate(self.blocks[i], CLEARANCE - EPS)
+            elif not halo:
+                r = self.blocks[i]
             if seg_rect_clip(seg, r):
                 return True
         return False
@@ -186,6 +192,35 @@ def _stub_point(pt, side, rect):
     return (pt[0], y1 - CLEARANCE)
 
 
+def _step_crosses(seg, other):
+    """Does the wire drawn along *seg* (from seg[0] to seg[1]) cross *other*?
+
+    segments_cross() only counts a meeting strictly inside both segments,
+    which is right for judging two whole wires. The search prices a wire one
+    lattice step at a time, though, and every routed wire lies on lattice
+    lines, so a crossing always lands on a node - the end of one step and the
+    start of the next - and the strict test never charged one. Here the
+    meeting point only has to be strictly inside *other*, and on *seg*
+    after its start, up to and including its end: consecutive steps share
+    nodes, so each crossing is counted once.
+    """
+    # `along`: the axis *seg* runs on, which *other* spans across at `at`.
+    if is_horizontal(seg) and is_vertical(other):
+        along, across = 0, 1
+    elif is_vertical(seg) and is_horizontal(other):
+        along, across = 1, 0
+    else:
+        return False
+    at = other[0][along]
+    o1, o2 = sorted((other[0][across], other[1][across]))
+    if not (o1 + EPS < seg[0][across] < o2 - EPS):
+        return False
+    start, end = seg[0][along], seg[1][along]
+    if end >= start:
+        return start + EPS < at <= end + EPS
+    return end - EPS <= at < start - EPS
+
+
 def _penalty(seg, routed_segments):
     """Cost of laying *seg* alongside the wires already routed."""
     cost = 0.0
@@ -194,7 +229,7 @@ def _penalty(seg, routed_segments):
         if overlap is not None:
             cost += SHARE_COST
             continue
-        if segments_cross(seg, other) is not None:
+        if _step_crosses(seg, other):
             cost += CROSS_COST
             continue
         gap = parallel_gap(seg, other)
@@ -203,7 +238,7 @@ def _penalty(seg, routed_segments):
     return cost
 
 
-def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
+def _astar(lattice, xs, ys, starts, goal, routed_segments, allow, halo=True):
     """Shortest penalised orthogonal path from any of `starts` to `goal`.
 
     `starts` maps (ix, iy, direction) states to the cost already paid to reach
@@ -251,7 +286,7 @@ def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
             if nstate in seen:
                 continue
             seg = ((xs[ix], ys[iy]), (xs[jx], ys[jy]))
-            if lattice.blocked(seg, allow=allow):
+            if lattice.blocked(seg, allow=allow, halo=halo):
                 continue
             step = abs(seg[1][0] - seg[0][0]) + abs(seg[1][1] - seg[0][1])
             if step < EPS:
@@ -266,11 +301,12 @@ def _astar(lattice, xs, ys, starts, goal, routed_segments, allow):
 
 
 def route_edge(lattice, from_pt, to_pt, from_side, to_side,
-               from_rect, to_rect, from_idx, to_idx, routed_segments):
+               from_rect, to_rect, from_idx, to_idx, routed_segments, halo=True):
     """Route one wire, or return None when the lattice offers no path.
 
-    The caller keeps ownership of the fallback: an unroutable edge should still
-    be drawn (a diagram with one ugly wire beats a crash), and the validator
+    `halo=False` is the cramped retry (see Lattice.blocked). The caller keeps
+    ownership of the last-resort fallback: an unroutable edge should still be
+    drawn (a diagram with one ugly wire beats a crash), and the validator
     will report whatever the fallback produced.
     """
     src = _stub_point(from_pt, from_side, from_rect)
@@ -282,7 +318,8 @@ def route_edge(lattice, from_pt, to_pt, from_side, to_side,
     goal = (_nearest_index(xs, dst[0]), _nearest_index(ys, dst[1]))
 
     allow = {from_idx, to_idx}
-    found = _astar(lattice, xs, ys, {(*start, -1): 0.0}, goal, routed_segments, allow)
+    found = _astar(lattice, xs, ys, {(*start, -1): 0.0}, goal, routed_segments, allow,
+                   halo=halo)
     if found is None:
         return None
     return simplify_path([from_pt] + found[0] + [to_pt])
@@ -408,6 +445,14 @@ def route_all_edges(lattice, requests, fixed=()):
     `fixed` holds wires the search does not place (hand-written waypoints,
     `direct` routes) as point lists. They are drawn all the same, so every
     search is priced against them like any other routed wire.
+
+    A wire with no clear channel is searched again with only the blocks
+    themselves as obstacles; `cramped[i]` marks those. Blocks are hard
+    obstacles and clearance is a preference, so a wire squeezed past a block
+    beats the caller's last resort, which knows nothing of blocks. A request
+    left None had no path even then.
+
+    Returns (results, junctions, cramped), each in the caller's order.
     """
 
     def key(i):
@@ -427,6 +472,7 @@ def route_all_edges(lattice, requests, fixed=()):
     trees = {}
     results = [None] * len(requests)
     junctions = [None] * len(requests)
+    cramped = [False] * len(requests)
     for i in order:
         r = requests[i]
         net = r.get("net")
@@ -442,18 +488,22 @@ def route_all_edges(lattice, requests, fixed=()):
                 # in `routed`.
                 pts, junctions[i], branch = found
                 routed.extend((seg, net) for seg in itertools.pairwise(branch))
-        if pts is None:
+        for halo in (True, False):
+            if pts is not None:
+                break
             pts = route_edge(
                 lattice, r["from_pt"], r["to_pt"], r["from_side"], r["to_side"],
                 r["from_rect"], r["to_rect"], r["from_idx"], r["to_idx"],
-                others,
+                others, halo=halo,
             )
             if pts:
+                cramped[i] = not halo
                 routed.extend((seg, net) for seg in itertools.pairwise(pts))
         results[i] = pts
         if pts and net is not None:
             trees.setdefault(net, []).append(pts)
-    return results, junctions
+
+    return results, junctions, cramped
 
 
 def route_cost_summary(points):
