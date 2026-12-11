@@ -39,11 +39,14 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | Field     | Type   | Required  | Description |
 |-----------|--------|-----------|-------------|
 | `title`   | string | optional  | Title rendered at top-center. |
+| `subtitle` | string | optional | One line under the title in muted type: block order, clocking, languages - context a reader needs before the blocks. |
+| `notes`   | string[] | optional | Footnote lines under the drawing (and under the legend), in muted italics. For caveats that belong to no single block, such as "output has no backpressure". The canvas widens to fit. |
 | `top`     | string | optional  | Informational; identifies the top module. |
-| `theme`   | string | optional  | `"light"` (default) or `"dark"`. |
+| `theme`   | string | optional  | `"light"` (default), `"dark"`, or `"auto"`. `auto` draws the light theme and adds a `prefers-color-scheme: dark` stylesheet that switches it to the dark theme, so one SVG suits both GitHub themes; viewers without CSS show light. The stylesheet is scoped to an id on the root `<svg>`, so inlining the SVG in a web page leaves the page's other SVGs alone. |
 | `legend`  | bool \| string | optional | `true` / `"right"` (default), `false` / `"none"` to hide, or `"compact"` to show only clock-domain colors. |
 | `grid`    | object | optional  | Grid sizing overrides; see *grid*. |
-| `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external. |
+| `domains` | object | required* | Map of domain key -> `{freq_mhz, color, border}`. *Required unless every block is external or coloured by `role`. |
+| `roles`   | object | optional  | Map of role key -> `{label, color, border}`. Colour blocks by function instead of clock domain. See *roles*. |
 | `groups`  | object | optional  | Map of group id -> `{label}`. Dashed hierarchy containers around member blocks (depth > 1). See *groups*. |
 | `lanes`   | object | optional  | Map of domain id -> `{rows \| cols}`. Full-canvas tinted band per clock domain. See *lanes*. |
 | `bands`   | object | optional  | Map of band id -> `{label, rows \| cols, color, border}`. Regions that are not pure clock domains. See *bands*. |
@@ -66,7 +69,10 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `label`    | string  | optional  | Defaults to `id`. |
 | `sublabel` | string  | optional  | Terse italic line under the label. |
 | `lines`    | string[] | optional | Explicit compact label lines. When present, this is the complete block text and `label` / `sublabel` are ignored. Set only one text model per block. |
-| `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true`. |
+| `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true` or `role` is set. |
+| `optional` | boolean | optional  | Block exists only under a generate / parameter (e.g. `RGB_INPUT=1`). Draws a tight dotted border and adds an *Optional (generate)* row to the legend. Not valid on `external` blocks. |
+| `mono`     | boolean | optional  | Sets the block's name (first `lines` entry, or `label`) in monospace so it reads as the RTL module identifier. Use it on blocks named after a module; leave functional names ("frame control", "Host") proportional. |
+| `role`     | string  | optional  | Role key from `roles`. Fills the block by function instead of by domain. Not valid on `external` blocks or together with `domain_b`. |
 | `domain_b` | string  | optional  | Internal CDC blocks only; renders a split fill. Must be a declared domain **different** from `domain`. |
 | `cdc_side` | string  | optional  | CDC blocks only: side occupied by `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` occupies the opposite half. Match this to the physical position of neighboring blocks that consume each clock. |
 | `external` | boolean | optional  | True = off-chip/off-die. Without `domain`, renders neutral grey; with `domain`, uses the domain fill plus a dashed off-chip border. Cannot set `domain_b`. |
@@ -76,6 +82,32 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `w`        | int     | optional  | Per-block width override, px (positive int). Defaults to `grid.cell_w`. An oversized block spills into neighbouring cells; `validate_spec.py` rejects the resulting overlap, so leave those cells free. |
 | `h`        | int     | optional  | Per-block height override, px (positive int). Defaults to `grid.cell_h`. |
 | `group`    | string  | optional  | Group id from `groups` (the parent module at depth > 1). Members are wrapped in a dashed rectangle. |
+
+## roles (optional)
+
+Colour by function. In a single-clock design every block shares one domain
+colour, which tells the reader nothing; roles ("datapath", "control",
+"entropy coding") make the colour carry the architecture instead. A block
+with `role` takes the role's fill and border. Its `domain` may still be set
+for the record, but a domain painted only by role blocks is left out of the
+legend. The legend lists the roles in use under *Functions*.
+
+| Field    | Type   | Required | Description |
+|----------|--------|----------|-------------|
+| `label`  | string | optional | Legend text. Defaults to the role key. |
+| `color`  | string | optional | Block fill (`#RRGGBB`). Auto-assigned from a pale-tint palette (deep shades in dark theme) if missing. |
+| `border` | string | optional | Block stroke (`#RRGGBB`). Auto-paired to the fill if missing. |
+
+```json
+"roles": {
+  "transform": {"label": "Transform"},
+  "control":   {"label": "Control"},
+  "entropy":   {"label": "Entropy coding"}
+}
+```
+
+`validate_spec.py` prints a `SINGLE_DOMAIN` hint when one domain colours
+every block of a design with four or more internal blocks.
 
 ## lanes (optional)
 
@@ -140,11 +172,12 @@ borders freely and the validator excludes `group_*` rects from its block list.
 |---------|---------------|----------|-------------|
 | `from`  | string        | required | Block id (must exist). |
 | `to`    | string        | required | Block id (must exist). |
-| `kind`  | string        | required | One of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `generic`. |
+| `kind`  | string        | required | One of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc`, `control`, `generic`. |
 | `width` | int \| string | optional | Bit width int (rendered `<n>b`) or short protocol/parameter label. Bus notation is fine: `64`, `"[31:0]"`, `"1.5 Gbps"`, `"x4"`. Long unlabeled arrows fail the BITWIDTH check. |
 | `from_side` | string     | optional | Force which face of the **source** block this wire leaves (`left`, `right`, `top`, `bottom`). Names a face, not a coordinate - the router still finds the path. |
 | `to_side`   | string     | optional | Same for the face of the **target** block it enters. |
 | `dir`   | string        | optional | `"forward"` (default) draws one arrowhead; `"both"` draws a head at each end for a bus that carries traffic both ways. |
+| `net`   | string        | optional | Fan-out id. Edges from one block with the same `net` are drawn as one tree: a shared trunk from a single port, branching to each target. See *edges[].net*. |
 | `label` | string \| object | optional | A **string** is the text to draw (max 48 chars), replacing the kind prefix + `width`. An **object** is a placement override; see *edges[].label*. |
 | `route` | object        | optional | Escape hatch. See *edges[].route* - you should not need it. |
 
@@ -164,7 +197,31 @@ Set `from_side` / `to_side` when the router's choice is legal but reads
 badly - typically one wire crossing another on the way out of a busy block.
 It is the right tool for nudging a single wire: moving the block instead
 re-routes *every* wire attached to it. Setting only one of the two leaves the
-other end to geometry, which is usually what you want.
+other end to geometry, which is usually what you want. A hinted edge cannot
+use `route.mode: "direct"`: the single-bend route ignores blocks, and a face
+pair such as `right` -> `right` along one row would run straight through them.
+
+### edges[].net
+
+One controller driving several stages is one fan-out, not five wires. Give
+those edges a shared `net` and the router draws a trunk from one port on the
+source, branching (with a junction dot) wherever each target is cheapest to
+reach, counting the trunk it rides: a target in line with the source still
+gets a straight wire. Each member keeps its own `to`, label and arrowhead;
+its label sits on its own branch, not on the shared trunk.
+
+Members must share `from` and `kind`, and cannot use `dir: "both"`,
+`route.points` or `route.mode: "direct"`. Members that leave different faces
+of the source form one tree per face, so pin the face with `from_side` - for
+a controller between two pipeline rows, `"top"` for the stages above and
+`"bottom"` for the stages below. `to_side` on each member picks the face it
+enters.
+
+```json
+{"from": "fsm", "to": "ibuf",   "kind": "control", "net": "seq", "from_side": "top",    "to_side": "bottom", "label": "blk_start"},
+{"from": "fsm", "to": "quant",  "kind": "control", "net": "seq", "from_side": "top",    "to_side": "bottom", "label": "quality"},
+{"from": "fsm", "to": "packer", "kind": "control", "net": "seq", "from_side": "bottom", "to_side": "top",    "label": "flush"}
+```
 
 ### edges[].route
 
@@ -203,6 +260,7 @@ disables the auto-clamp that keeps it centred on that segment.
 | `axi-stream`  | AXI4-Stream data path.                           | Olive, open head.   |
 | `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Teal solid.         |
 | `cdc`         | Signal/bus crossing clock domains in flight.     | Purple dashed.      |
+| `control`     | Sequencing from an FSM/controller to the stages it drives (start, flush, enable). | Amber dashed. |
 | `generic`     | Anything else (RGMII, SPI, custom, discretes).   | Thin grey.          |
 
 Full AXI and AXI4-Lite are separate kinds despite shared port names: pick

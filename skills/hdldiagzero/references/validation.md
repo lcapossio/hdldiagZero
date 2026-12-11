@@ -18,8 +18,9 @@ before calling the renderer.
 - Top level is an object; `blocks` is a non-empty list; `edges` is a list.
 - Unknown fields are rejected at every level (top, `grid`, `domains[*]`,
   `blocks[*]`, `edges[*]`).
-- `theme` is `"light"` or `"dark"` if present.
-- `title` and `top` are strings if present.
+- `theme` is `"light"`, `"dark"` or `"auto"` if present.
+- `title`, `subtitle` and `top` are strings if present. `notes` is a
+  non-empty list of non-empty strings.
 
 **Domains**
 - Each domain entry is an object with only `freq_mhz` / `color` / `border`.
@@ -49,12 +50,16 @@ before calling the renderer.
   `label` / `sublabel` are ignored.
 - `external` must be a real JSON boolean if present (string `"false"` and
   int `0` both fail).
+- `optional` and `mono` are JSON booleans. `optional` is not allowed on
+  external blocks (their border is already dashed). A `mono` name is measured
+  at monospace width when checking that it fits.
 - `side`, when present, is one of `left`, `right`, `top`, `bottom`. Use it on
   edge-placed external blocks so arrows connect to the inward-facing side.
 - An `external: true` block may set `domain` (it keeps its dashed off-chip
   border while taking the domain's fill). It may not set `domain_b`.
-- A non-external block must set `domain`, and that domain must be declared
-  in `domains`.
+- A non-external block must set `domain` or `role` (or both), and each must
+  be declared in `domains` / `roles`. `role` is not allowed on external
+  blocks or together with `domain_b`.
 - `domain_b` (if set on a non-external block) must reference a declared
   domain that is **different** from `domain`.
 - `group` (if set on a block) must reference a key in the top-level `groups`
@@ -77,16 +82,20 @@ before calling the renderer.
 - Duplicate ordered `(from, to)` pairs are rejected because they would render
   duplicate SVG `id` attributes.
 - `kind` must be one of `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`,
-  `cdc`, `generic`.
+  `cdc`, `control`, `generic`.
 - `width` must be an int or a short safe string when present. String labels
   must match `^\d+b?$|^[\w/+\- ]{1,24}$` so they stay readable and cannot be
   abused as arbitrary diagram text.
 - `route.mode` (if set) is `"auto"`, `"direct"`, or `"orthogonal"`.
+  `"direct"` cannot be combined with `from_side` / `to_side`: the single-bend
+  route ignores blocks, so it cannot honour a face hint safely.
 - `route.points` (if set) is a list of at least two `[x, y]` pairs with numeric
   coords. **Consecutive points must share x or y** - diagonal segments are
   rejected; insert an orthogonal waypoint instead.
 - `label.dx` and `label.dy` are numeric; `label.segment` is int; `label.t` is
   in `[0, 1]`.
+- `net` is a non-empty string. Members of one `(from, net)` share a `kind`
+  and use none of `dir: "both"`, `route.points` or `route.mode: "direct"`.
 
 **Grid**
 - All keys are known (`cell_w`, `cell_h`, `gutter_x`, `gutter_y`, `margin`).
@@ -143,6 +152,11 @@ edges enter via different sides. Rare with the default renderer.
 Two edges occupy the same visible horizontal or vertical run. Move one edge
 into a different gutter, or reroute it around the shared corridor. If the two
 edges represent the same bus, merge them into one higher-level bus edge.
+Members of one `net` that leave the same face of the source share their
+trunk by design (`data-net` in the SVG names that tree), so OVERLAP, SPACING,
+PORT and ARROW_CROSSING are not reported between them. LOOP still is: a
+member pays for the trunk it rides, so one that detours when a straight wire
+was clear is a real defect.
 
 ### BITWIDTH
 The edge has no `width` in the JSON. Add it. For protocols, a string is
@@ -188,7 +202,9 @@ turns. Add a short stub:
 ### LOOP
 The connected ports are collinear, face each other, and have no intervening
 block, but the route still leaves the direct segment and comes back. Remove
-the extra waypoints or set `route.mode: "direct"`. If the detour exists to
+the extra waypoints or set `route.mode: "direct"` (on a hinted edge, drop
+the `from_side` / `to_side` hint instead; on a `net` member, neither applies -
+the router owns the trunk). If the detour exists to
 avoid a text label, prefer moving the label with `label.dx` / `label.dy`;
 block-to-block geometry should stay direct.
 
@@ -220,6 +236,14 @@ A block no wire touches. Usually an edge was dropped; a diagram that draws a
 crypto block with nothing attached is claiming the design does not connect it.
 Connect it, or drop the block. Legitimately standalone blocks (a PLL, a pad
 ring) can keep the warning.
+
+### CHAIN_WRAP (spec hint)
+`validate_spec.py` hint, not an SVG check. A pipeline of at least four
+internal stages wraps onto another row and one link jumps back across the
+drawing - the row-major wrap, where every row runs left to right. Run the
+next row in the opposite direction so the link is a short U-turn: stage N on
+the right end of row 0 feeds stage N+1 directly below it on row 1, and row 1
+flows right to left. External ports can then sit together on one edge.
 
 ## When iteration doesn't converge
 

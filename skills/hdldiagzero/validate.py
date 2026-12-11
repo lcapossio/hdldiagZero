@@ -105,6 +105,13 @@ class Arrow:
     # used to do - pairs 'dma' with 'edge_ic_to_dma2'.
     from_id: str = ""
     to_id: str = ""
+    # data-net: members of one net share their trunk on purpose, so overlap,
+    # spacing, crossing and shared-port checks do not apply between them.
+    net: str = ""
+
+
+def same_net(a, b):
+    return bool(a.net) and a.net == b.net
 
 
 @dataclass
@@ -194,7 +201,8 @@ def text_bbox(elem):
                 pass
     anchor = elem.get("text-anchor", "start")
     bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
-    width = max(text_width(s, font, bold=bold), font * 0.6)
+    mono = "monospace" in (elem.get("font-family", "") or "")
+    width = max(text_width(s, font, bold=bold, mono=mono), font * 0.6)
     height = font
     if anchor == "middle":
         x -= width / 2
@@ -380,6 +388,7 @@ def parse_svg(path):
                 aid, pts, mid, sw,
                 from_id=elem.get("data-from", "") or "",
                 to_id=elem.get("data-to", "") or "",
+                net=elem.get("data-net", "") or "",
             ))
         elif tag == "line":
             try:
@@ -568,7 +577,10 @@ def check_perpendicular_ports(blocks, arrows):
 
 def direct_route_has_channel_conflict(direct, arrow, arrows, texts):
     for other in arrows:
-        if other is arrow or other.id.startswith("legend-arrow"):
+        if (other is arrow or other.id.startswith("legend-arrow")
+                or same_net(arrow, other)):
+            # A straight member wire would run along its own net's trunk,
+            # which is sharing, not a conflict.
             continue
         for seg in segments(other):
             if not is_parallel(direct, seg):
@@ -691,7 +703,7 @@ def check_spacing(arrows):
     seen = set()
     for i, a in enumerate(arrows):
         for j, b in enumerate(arrows):
-            if i >= j:
+            if i >= j or same_net(a, b):
                 continue
             for s1 in segments(a):
                 for s2 in segments(b):
@@ -728,7 +740,7 @@ def check_overlapping_segments(arrows):
         if a.id.startswith("legend-arrow"):
             continue
         for b in arrows[i + 1:]:
-            if b.id.startswith("legend-arrow"):
+            if b.id.startswith("legend-arrow") or same_net(a, b):
                 continue
             for s1 in segments(a):
                 for s2 in segments(b):
@@ -868,15 +880,15 @@ def check_port_separation(blocks, arrows):
         for ep in (a.points[0], a.points[-1]):
             for b in blocks:
                 if endpoint_on_rect(ep, b.rect):
-                    by_block.setdefault(b.id, []).append((a.id, ep, b))
+                    by_block.setdefault(b.id, []).append((a.id, ep, b, a.net))
                     break
     seen = set()
     for bid, eps in by_block.items():
         for i in range(len(eps)):
             for j in range(i + 1, len(eps)):
-                aid_i, p_i, bi = eps[i]
-                aid_j, p_j, _ = eps[j]
-                if aid_i == aid_j:
+                aid_i, p_i, bi, net_i = eps[i]
+                aid_j, p_j, _, net_j = eps[j]
+                if aid_i == aid_j or (net_i and net_i == net_j):
                     continue
                 d = math.hypot(p_i[0] - p_j[0], p_i[1] - p_j[1])
                 if d < MIN_PORT_SEP:
@@ -1008,7 +1020,7 @@ def check_arrow_crossings(arrows):
         if "legend" in a.id.lower():
             continue
         for b in arrows[i + 1:]:
-            if "legend" in b.id.lower():
+            if "legend" in b.id.lower() or same_net(a, b):
                 continue
             if (a.id, b.id) in seen:
                 continue

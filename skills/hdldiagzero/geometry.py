@@ -43,11 +43,17 @@ GLYPH_ADVANCE_DEFAULT = 556  # unknown / non-ASCII glyph: a typical lowercase ad
 # (weight 600/700) need so their overflow check isn't optimistic.
 BOLD_WIDTH_RATIO = 1.06
 
+# Monospace faces (Consolas, Menlo, DejaVu Sans Mono) advance ~0.6 em per
+# glyph whatever the weight; the proportional table would under-measure them.
+MONO_ADVANCE = 0.6
+
 EPS = 1e-6
 
 
-def text_width(s, font_size, bold=False):
+def text_width(s, font_size, bold=False, mono=False):
     """Rendered advance width of *s* at *font_size* px, via proportional metrics."""
+    if mono:
+        return len(str(s)) * MONO_ADVANCE * font_size
     ems = sum(GLYPH_ADVANCE.get(ch, GLYPH_ADVANCE_DEFAULT) for ch in str(s))
     w = ems / 1000.0 * font_size
     return w * BOLD_WIDTH_RATIO if bold else w
@@ -216,6 +222,21 @@ def simplify_path(points):
             out.append(cur)
     out.append(pts[-1])
     return out
+
+
+def on_segment(pt, seg):
+    """Does `pt` lie on the orthogonal segment `seg` (ends included)?"""
+    (x1, y1), (x2, y2) = seg
+    return (min(x1, x2) - EPS <= pt[0] <= max(x1, x2) + EPS
+            and min(y1, y2) - EPS <= pt[1] <= max(y1, y2) + EPS)
+
+
+def path_after(points, pt):
+    """The tail of `points` from `pt`, which lies on the path, to the end."""
+    for i, seg in enumerate(itertools.pairwise(points)):
+        if on_segment(pt, seg):
+            return [pt, *points[i + 1:]]
+    return None
 
 
 def path_length(points):

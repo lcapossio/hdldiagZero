@@ -23,32 +23,35 @@ from pathlib import Path
 from geometry import rects_overlap, text_width
 from gridmodel import block_label_layout, block_rect, grid_of
 
-VALID_KINDS = {"axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "generic"}
+VALID_KINDS = {
+    "axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "control", "generic",
+}
 # Bus widths as engineers actually write them. The old pattern rejected ':',
 # '[', ']' and '.', so the very form validate.py recommends in its own
 # BITWIDTH message - '[31:0]' - was refused by the spec validator, and so were
 # '1.5 Gbps' and 'x4'.
 WIDTH_RE = re.compile(r"^(\d+b?|[A-Za-z0-9_/+\-.:\[\]x× ]{1,32})$")
-VALID_THEMES = {"light", "dark"}
+VALID_THEMES = {"light", "dark", "auto"}
 VALID_ROUTE_MODES = {"auto", "direct", "orthogonal"}
 VALID_LEGENDS = {"right", "compact", "none"}
 VALID_SIDES = {"left", "right", "top", "bottom"}
 VALID_DIRS = {"forward", "both"}
 GRID_FIELDS = {"cell_w", "cell_h", "gutter_x", "gutter_y", "margin"}
 DOMAIN_FIELDS = {"freq_mhz", "color", "border"}
+ROLE_FIELDS = {"label", "color", "border"}
 GROUP_FIELDS = {"label"}
 LANE_FIELDS = {"rows", "cols"}
 BAND_FIELDS = {"label", "rows", "cols", "color", "border"}
 BLOCK_FIELDS = {
     "id", "label", "sublabel", "domain", "domain_b", "external", "row", "col",
-    "group", "w", "h", "side", "cdc_side", "lines",
+    "group", "w", "h", "side", "cdc_side", "lines", "role", "optional", "mono",
 }
 EDGE_FIELDS = {"from", "to", "kind", "width", "route", "label", "dir",
-               "from_side", "to_side"}
+               "from_side", "to_side", "net"}
 ROUTE_FIELDS = {"mode", "points"}
 LABEL_FIELDS = {"dx", "dy", "segment", "t"}
 TOP_FIELDS = {
-    "title", "top", "theme", "legend", "grid", "domains",
+    "title", "subtitle", "notes", "top", "theme", "legend", "grid", "domains", "roles",
     "groups", "lanes", "bands", "blocks", "edges",
 }
 
@@ -90,9 +93,15 @@ def validate(spec):
     _check_unknown_keys(spec, TOP_FIELDS, "spec", errors)
 
     # title / top
-    for f in ("title", "top"):
+    for f in ("title", "subtitle", "top"):
         if f in spec and not isinstance(spec[f], str):
             errors.append(f"{f}: must be a string")
+    notes = spec.get("notes")
+    if notes is not None and not (
+        isinstance(notes, list) and notes
+        and all(isinstance(n, str) and n.strip() for n in notes)
+    ):
+        errors.append("notes: must be a non-empty list of non-empty strings")
 
     # theme
     theme = spec.get("theme")
@@ -156,6 +165,33 @@ def validate(spec):
                     f"domain '{name}': border must be a hex color string "
                     f"(got {info['border']!r})"
                 )
+
+    # roles (optional). Functional colouring: a block with a `role` is filled
+    # by its role instead of its clock domain. In a single-clock design every
+    # block shares one domain colour, which carries no information at all.
+    roles = spec.get("roles")
+    if roles is not None and not isinstance(roles, dict):
+        errors.append("roles: must be an object (key -> {label, color, border})")
+        roles = {}
+    elif isinstance(roles, dict):
+        for name, info in roles.items():
+            if not isinstance(name, str) or not name:
+                errors.append(f"roles: key '{name!r}' must be a non-empty string")
+                continue
+            if not isinstance(info, dict):
+                errors.append(f"role '{name}': must be an object")
+                continue
+            _check_unknown_keys(info, ROLE_FIELDS, f"role '{name}'", errors)
+            if "label" in info and not isinstance(info["label"], str):
+                errors.append(f"role '{name}': label must be a string")
+            for f in ("color", "border"):
+                if f in info and not _is_color(info[f]):
+                    errors.append(
+                        f"role '{name}': {f} must be a hex color string "
+                        f"(got {info[f]!r})"
+                    )
+    else:
+        roles = {}
 
     # groups (optional). Hierarchical containers drawn as dashed rectangles
     # around member blocks at depth > 1.
@@ -368,9 +404,39 @@ def validate(spec):
                 )
             external = bool(ext_raw)
 
+        for f in ("optional", "mono"):
+            if f in b and not isinstance(b[f], bool):
+                errors.append(
+                    f"{prefix}: '{f}' must be a JSON boolean "
+                    f"(got {type(b[f]).__name__} = {b[f]!r})"
+                )
+        if b.get("optional") is True and external:
+            errors.append(
+                f"{prefix}: 'optional' does not apply to external blocks; their "
+                f"border is already dashed"
+            )
+
         domain = b.get("domain")
         domain_b = b.get("domain_b")
         cdc_side = b.get("cdc_side")
+        role = b.get("role")
+
+        if role is not None:
+            if not isinstance(role, str):
+                errors.append(f"{prefix}: 'role' must be a string")
+                role = None
+            elif role not in roles:
+                errors.append(f"{prefix}: role '{role}' is not declared in 'roles'")
+            if external:
+                errors.append(
+                    f"{prefix}: 'role' does not apply to external blocks; they "
+                    f"are drawn as off-chip ports"
+                )
+            if domain_b is not None:
+                errors.append(
+                    f"{prefix}: 'role' and 'domain_b' both set the fill; a CDC "
+                    f"block keeps its split clock colours, so drop one"
+                )
 
         if cdc_side is not None:
             if not isinstance(cdc_side, str) or cdc_side not in VALID_SIDES:
@@ -399,9 +465,14 @@ def validate(spec):
                     f"(got '{domain_b}'). CDC concept doesn't apply to off-chip blocks."
                 )
         else:
-            any_domain_block = True
+            # A role colours the block, so a role-only block needs no domain.
+            if domain is not None or role is None:
+                any_domain_block = True
             if domain is None:
-                errors.append(f"{prefix}: must set 'domain' or 'external': true")
+                if role is None:
+                    errors.append(
+                        f"{prefix}: must set 'domain', 'role', or 'external': true"
+                    )
             elif not isinstance(domain, str):
                 errors.append(f"{prefix}: 'domain' must be a string")
             elif domain not in domains:
@@ -434,6 +505,7 @@ def validate(spec):
         return errors
 
     edge_pairs = {}
+    net_kinds = {}
     for i, e in enumerate(edges):
         prefix = f"edges[{i}]"
         if not isinstance(e, dict):
@@ -463,6 +535,40 @@ def validate(spec):
         if pair[0] in block_ids and pair[1] in block_ids:
             edge_pairs.setdefault(pair, i)
 
+        # A net is one source fanning out to several targets over a shared
+        # trunk, so its members must agree on what the wire is.
+        net = e.get("net")
+        if net is not None:
+            if not isinstance(net, str) or not net:
+                errors.append(f"{prefix}: 'net' must be a non-empty string")
+            else:
+                key = (e.get("from"), net)
+                kind_here = e.get("kind", "generic")
+                first = net_kinds.setdefault(key, (i, kind_here))
+                if first[1] != kind_here:
+                    errors.append(
+                        f"{prefix}: net '{net}' from '{e.get('from')}' mixes kind "
+                        f"'{kind_here}' with '{first[1]}' (edges[{first[0]}]); "
+                        f"one trunk is one kind of wire"
+                    )
+                if e.get("dir") == "both":
+                    errors.append(
+                        f"{prefix}: 'dir: both' cannot be used on a net member; "
+                        f"a shared trunk has one source"
+                    )
+                # A non-object route is reported by the route check below.
+                route = e.get("route")
+                if isinstance(route, dict) and route.get("points"):
+                    errors.append(
+                        f"{prefix}: a net member cannot carry 'route.points'; "
+                        f"the router draws the shared trunk"
+                    )
+                if isinstance(route, dict) and route.get("mode") == "direct":
+                    errors.append(
+                        f"{prefix}: a net member cannot use 'route.mode: direct'; "
+                        f"the router draws the shared trunk"
+                    )
+
         direction = e.get("dir")
         if direction is not None and direction not in VALID_DIRS:
             errors.append(
@@ -476,6 +582,20 @@ def validate(spec):
                     f"{prefix}: {f} '{side_hint}' is not one of "
                     f"{sorted(VALID_SIDES)}"
                 )
+        # 'direct' is the single-bend route, which knows nothing of the blocks
+        # in its way. A face hint can ask it for a pair it cannot draw (right
+        # to right along one row runs straight through every block between),
+        # so a hinted wire is always left to the router. Waypoints override
+        # the mode outright, so with 'points' the single-bend route never runs.
+        route = e.get("route")
+        hinted = [f for f in ("from_side", "to_side") if e.get(f) is not None]
+        if (isinstance(route, dict) and route.get("mode") == "direct"
+                and not route.get("points") and hinted):
+            errors.append(
+                f"{prefix}: 'route.mode: direct' cannot be combined with "
+                f"{' / '.join(hinted)}; drop 'direct' and the router honours "
+                f"the face while going around blocks"
+            )
         kind = e.get("kind", "generic")
         if not isinstance(kind, str) or kind not in VALID_KINDS:
             errors.append(
@@ -584,7 +704,12 @@ def validate(spec):
                             f"(got {tv!r})"
                         )
 
-    errors += _check_block_geometry(spec)
+    # Geometry predicts the rendered layout, so it needs a spec the renderer
+    # could lay out: on a malformed one (a non-list 'lines', a bad grid) it
+    # would read fields already reported as wrong. Report the structural
+    # errors first; geometry follows once they are fixed.
+    if not errors:
+        errors += _check_block_geometry(spec)
 
     return errors
 
@@ -636,8 +761,8 @@ def _check_block_geometry(spec):
     for b in usable:
         x1, _, x2, _ = rects[b["id"]]
         avail = (x2 - x1) - LABEL_FIT_PAD
-        for text, font, bold in block_label_layout(b):
-            w = text_width(text, font, bold=bold)
+        for text, font, bold, mono in block_label_layout(b):
+            w = text_width(text, font, bold=bold, mono=mono)
             if w > avail:
                 errors.append(
                     f"block '{b['id']}': label {text!r} needs {w:.0f}px but the "
@@ -684,6 +809,8 @@ def lint(spec):
                     "block or lane uses it. Remove it from 'domains', or attach "
                     "it to a block or lane that runs on this clock."
                 )
+
+    warnings += _lint_single_domain(spec, domains, blocks)
 
     # `cdc_side` names the side occupied by domain_b; domain occupies the
     # opposite side. Score all four possible orientations from connected
@@ -765,6 +892,88 @@ def lint(spec):
                 f'{recommended} side better. Set \'cdc_side\' to "{recommended}".'
             )
 
+    warnings += _lint_chain_wrap(blocks_by_id, edges)
+    return warnings
+
+
+# Below this many internal blocks a uniform colour is not worth a hint.
+SINGLE_DOMAIN_MIN_BLOCKS = 4
+
+
+def _lint_single_domain(spec, domains, blocks):
+    """Hint at roles when one clock domain paints every block the same."""
+    if len(domains) != 1 or spec.get("roles") or spec.get("lanes"):
+        return []
+    internal = [
+        b for b in blocks
+        if isinstance(b, dict) and not b.get("external")
+    ]
+    if len(internal) < SINGLE_DOMAIN_MIN_BLOCKS:
+        return []
+    name = next(iter(domains))
+    return [
+        (
+            f'SINGLE_DOMAIN: every block is on clock domain "{name}", so block '
+            "colour carries no information. Declare 'roles' (for example "
+            "datapath / control / entropy) and set 'role' on each block to "
+            "colour by function instead."
+        )
+    ]
+
+
+# A pipeline link is an internal edge whose source has no other outgoing data
+# edge and whose target has no other incoming one; a pipeline is a run of at
+# least CHAIN_MIN_LINKS such links. Wrapping a long pipeline row-major (every
+# row left-to-right) leaves one link running back across the whole drawing; a
+# U-turn keeps every stage beside its successor. Shorter runs are left alone:
+# in a SoC, a lone one-to-one link is usually not a pipeline.
+CHAIN_WRAP_CELLS = 3
+CHAIN_MIN_LINKS = 3
+
+
+def _lint_chain_wrap(blocks_by_id, edges):
+    data_edges = [
+        e for e in edges
+        if isinstance(e, dict) and e.get("kind", "generic") != "control"
+        and e.get("from") in blocks_by_id and e.get("to") in blocks_by_id
+    ]
+    out_deg, in_deg = {}, {}
+    for e in data_edges:
+        out_deg[e["from"]] = out_deg.get(e["from"], 0) + 1
+        in_deg[e["to"]] = in_deg.get(e["to"], 0) + 1
+    links = {}
+    for e in data_edges:
+        src, dst = e["from"], e["to"]
+        if out_deg[src] != 1 or in_deg[dst] != 1:
+            continue
+        if blocks_by_id[src].get("external") or blocks_by_id[dst].get("external"):
+            continue
+        links[src] = dst
+
+    # Length of the chain each link belongs to, walking both ways.
+    prev = {dst: src for src, dst in links.items()}
+    warnings = []
+    for src, dst in links.items():
+        n, cur, seen = 1, src, {src, dst}
+        while cur in prev and prev[cur] not in seen:
+            cur = prev[cur]; seen.add(cur); n += 1
+        cur = dst
+        while cur in links and links[cur] not in seen:
+            cur = links[cur]; seen.add(cur); n += 1
+        if n < CHAIN_MIN_LINKS:
+            continue
+        a, b = blocks_by_id[src], blocks_by_id[dst]
+        if not all(_is_number(blk.get(k)) for blk in (a, b) for k in ("row", "col")):
+            continue
+        drow = abs(float(b["row"]) - float(a["row"]))
+        dcol = abs(float(b["col"]) - float(a["col"]))
+        if drow >= 1 and drow + dcol >= CHAIN_WRAP_CELLS:
+            warnings.append(
+                f'CHAIN_WRAP: pipeline link "{src}" -> "{dst}" jumps '
+                f"{drow:g} row(s) and {dcol:g} column(s). For a pipeline that "
+                "wraps onto another row, run the next row in the opposite "
+                f'direction (a U-turn) so "{dst}" sits beside "{src}".'
+            )
     return warnings
 
 

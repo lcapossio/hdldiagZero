@@ -31,21 +31,22 @@ def block_rect(g, b):
 
 
 def block_label_layout(b):
-    """The text rows a block will draw, as (text, font_size, bold).
+    """The text rows a block will draw, as (text, font_size, bold, mono).
 
     The renderer and validate_spec.py both need this: one to draw the rows,
     the other to tell the author *before* rendering that a label will not fit
     inside the block. Deriving it twice is how the two drift apart.
     """
+    mono = bool(b.get("mono"))
     if b.get("lines"):
         lines = [str(line) for line in b["lines"]]
         font = 17 if len(lines) == 2 else 14
-        return [(line, font, i == 0) for i, line in enumerate(lines)]
+        return [(line, font, i == 0, mono and i == 0) for i, line in enumerate(lines)]
     label = str(b.get("label", b["id"]))
     sublabel = b.get("sublabel")
     if sublabel:
-        return [(label, 18, True), (str(sublabel), 15, False)]
-    return [(label, 18, True)]
+        return [(label, 18, True, mono), (str(sublabel), 15, False, False)]
+    return [(label, 18, True, mono)]
 
 
 def block_label_lines(b):

@@ -1,6 +1,81 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+### Diagram language
+
+- `optional` on blocks: a tight dotted border for blocks that exist only under
+  a generate or parameter, plus an *Optional (generate)* legend row.
+- `mono` on blocks: the block name in monospace, so RTL module names read as
+  identifiers. The spec validator and the SVG validator measure it at
+  monospace width.
+- `subtitle` (a muted line under the title) and `notes` (italic footnotes
+  under the drawing, legend and lanes; the canvas widens to fit, and column
+  lanes stop above them).
+- `lines` blocks: detail lines after the first are now weight 400 at 85%
+  opacity, so the block's name reads first. Samples with `lines` blocks were
+  regenerated; geometry is unchanged.
+
+- `theme: "auto"` (and `--theme auto`): one SVG that follows the viewer's
+  `prefers-color-scheme`. It is the light render plus a stylesheet that turns
+  each themed colour into its dark value, built by rendering both themes and
+  merging them, so it can never drift from `light` / `dark`. Viewers without
+  CSS show light. The stylesheet is scoped to an id on the root `<svg>`, so
+  an SVG inlined into an HTML page restyles nothing else on it. SKILL.md now
+  makes `auto` the default for README output, where a fixed theme is a black
+  slab in light mode or a glare in dark mode.
+- `control` edge kind (amber dashed) for controller-to-stage sequencing, so a
+  frame FSM's start / flush / select wires read apart from the datapath.
+  SKILL.md now says to keep that fan-out instead of hiding it as control
+  clutter.
+- `net` on edges: a fan-out drawn as one tree. Members share a source port and
+  trunk; later members branch off the tree wherever it is cheapest (a
+  multi-start search over the same lattice), with a junction dot at each
+  branch and each label on its own branch. A branch pays for the trunk it
+  rides, so a target in line with the source still gets a straight wire, and
+  LOOP still applies to net members. Each face of the source is its own tree,
+  in the router and in the SVG's `data-net`.
+- `roles` + block `role`: colour by function. In a single-clock design every
+  block shared one domain colour, which told the reader nothing; the legend
+  lists roles under *Functions* and drops a domain only role blocks use.
+- SVGs carry `role="img"` and a `<title>`, the accessible name of a README
+  `<img>`.
+
+### Hints
+
+- `CHAIN_WRAP`: a pipeline of four or more stages wrapped row-major leaves one
+  link running back across the drawing; the hint suggests the U-turn layout,
+  which SKILL.md now recommends.
+- `SINGLE_DOMAIN`: one clock domain colours every block; suggests `roles`.
+
+### Fixes
+
+- `dir: "both"` referenced `ah-*-start` markers that were never defined, so
+  the start arrowhead was silently missing. They are now emitted (with
+  `orient="auto-start-reverse"`) for the kinds a bidirectional edge uses.
+- An explicit label `dy` on a horizontal wire (and `dx` on a vertical one)
+  was dropped; both offsets now move the label exactly as far as asked.
+- A label's own wire no longer counts against its placement. The exemption
+  compared segments by object identity and so never matched, pushing labels
+  off clear spots beside their own bends.
+- An explicit label `segment` / `t` on a `net` member indexes the whole wire,
+  as documented, instead of the branch left after the shared trunk.
+- A repeated `(from, to)` pair's suffixed SVG id can no longer equal another
+  edge's id (`a`->`b` twice next to `a`->`b-2`).
+- A non-list `lines` is reported as a spec error instead of a `TypeError`:
+  the geometry checks now run only on a structurally valid spec.
+- The router's outer bypass lane sits a full lane separation beyond the port
+  stubs, so two wires going round the row both use it cleanly. At the default
+  margin it no longer runs on the canvas edge (clipping half the stroke) or
+  under the title; where the margin is too small for that, it comes in to
+  stay on the canvas, but never inside the blocks' clearance.
+- Hand-routed (`route.points`) and `direct` wires are priced into the search,
+  so an automatic route no longer lays itself on top of one.
+- `route.mode: "direct"` is rejected on a `net` member (the router draws the
+  shared trunk, as with `route.points`) and together with `from_side` /
+  `to_side` unless `route.points` overrides it: the single-bend route ignores
+  blocks, so `right` -> `right` along one row ran straight through every
+  block in between.
 
 ### Routing
 

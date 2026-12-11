@@ -30,6 +30,8 @@ not cross on the way out of a block.
 """
 
 import argparse
+import copy
+import hashlib
 import itertools
 import json
 import math
@@ -38,6 +40,7 @@ import sys
 
 import validate_spec
 from geometry import (
+    path_after,
     rect_overlap_area,
     seg_rect_clip,
     text_rect_from_baseline,
@@ -56,7 +59,16 @@ FONT_STACK = ("ui-sans-serif, system-ui, -apple-system, 'Segoe UI', "
 
 BLOCK_RX    = 8
 CDC_DASH    = "6,3"
+CONTROL_DASH = "5,4"
+JUNCTION_R  = 3.5
 EXTERNAL_DASH = "7,4"
+# Optional blocks (generate-if / parameter-gated) get a tighter dash than
+# external ports so the two read apart.
+OPTIONAL_DASH = "3,3"
+MONO_STACK = ("ui-monospace, SFMono-Regular, Menlo, Consolas, "
+              "'Liberation Mono', monospace")
+SUBTITLE_H = 24
+NOTE_STEP  = 18
 GROUP_DASH  = "6,4"
 GROUP_PAD_X    = 16
 GROUP_PAD_TOP  = 28
@@ -99,6 +111,7 @@ THEMES = {
         "axil":         "#0D47A1",   # AXI-L accent
         "tilelink":     "#00796B",   # TileLink / TL-UL accent
         "cdc":          "#6A1B9A",   # CDC accent
+        "control":      "#B45309",   # control / sequencing accent
         "legend_bg":    "#ffffff",
         "legend_bord":  "#cbd5e1",
     },
@@ -116,6 +129,7 @@ THEMES = {
         "axil":         "#93c5fd",
         "tilelink":     "#5eead4",
         "cdc":          "#d8b4fe",
+        "control":      "#fbbf24",
         "legend_bg":    "#0f172a",
         "legend_bord":  "#475569",
     },
@@ -136,12 +150,40 @@ DEFAULT_DOMAIN_PALETTE = [
 ]
 
 
+# Role (function) palette, per theme: (fill, border). Light fills are pale
+# tints so dark text reads on them; dark fills are deep shades with bright
+# borders so the blocks do not glare on a black canvas.
+ROLE_PALETTE = {
+    "light": [
+        ("#DBEAFE", "#2563EB"),  # blue
+        ("#DCFCE7", "#16A34A"),  # green
+        ("#FEF3C7", "#D97706"),  # amber
+        ("#F3E8FF", "#9333EA"),  # purple
+        ("#FFE4E6", "#E11D48"),  # rose
+        ("#CCFBF1", "#0D9488"),  # teal
+        ("#E0E7FF", "#4F46E5"),  # indigo
+        ("#F1F5F9", "#475569"),  # slate
+    ],
+    "dark": [
+        ("#172554", "#60A5FA"),
+        ("#052E16", "#4ADE80"),
+        ("#451A03", "#FBBF24"),
+        ("#3B0764", "#C084FC"),
+        ("#4C0519", "#FB7185"),
+        ("#042F2E", "#2DD4BF"),
+        ("#1E1B4B", "#818CF8"),
+        ("#1E293B", "#94A3B8"),
+    ],
+}
+
+
 KIND_PREFIXES = {
     "axi-mm":     "AXI-MM",
     "axi-stream": "AXI-S",
     "axi-lite":   "AXI-L",
     "tilelink":   "",
     "cdc":        "CDC",
+    "control":    "",
     "generic":    "",
 }
 
@@ -159,16 +201,17 @@ def kind_attrs_for(theme):
                            "marker": "ah-tilelink", "dash": None},
         "cdc":        {"stroke_width": 1.8, "stroke": theme["cdc"],
                            "marker": "ah-cdc",    "dash": CDC_DASH},
+        "control":    {"stroke_width": 1.6, "stroke": theme["control"],
+                           "marker": "ah-ctl",    "dash": CONTROL_DASH},
         "generic":    {"stroke_width": 1.4, "stroke": theme["ink_soft"],
                            "marker": "ah-thin",   "dash": None},
     }
 
 
-def theme_of(spec, override=None):
+def theme_name_of(spec, override=None):
+    """The requested theme: "light", "dark", or "auto" (follows the viewer)."""
     name = override or spec.get("theme", "light")
-    if name not in THEMES:
-        name = "light"
-    return name, THEMES[name]
+    return name if name in THEMES or name == "auto" else "light"
 
 
 def legend_mode_of(spec):
@@ -439,6 +482,25 @@ def edge_label(e):
     return prefix or width or ""
 
 
+LABEL_GAP = 8  # px between a wire and the label beside it
+
+
+def label_baseline(mx, my, orient, text_w, text_h, flip=False):
+    """Baseline for a label beside the wire at (mx, my).
+
+    Above a horizontal run (below with `flip`), right of a vertical one (left
+    with `flip`). Explicit placement and the automatic candidates share this,
+    so an author's `dx` / `dy` moves the label exactly as far as asked.
+    """
+    if orient == "h":
+        if flip:
+            return mx, my + text_h * 0.85 + LABEL_GAP
+        return mx, my - text_h * 0.15 - LABEL_GAP
+    if flip:
+        return mx - text_w / 2 - LABEL_GAP, my + text_h * 0.35
+    return mx + text_w / 2 + LABEL_GAP, my + text_h * 0.35
+
+
 def edge_label_candidates(host_seg, orient, text_w, text_h):
     """Baseline positions to try for one edge label, best-first.
 
@@ -449,17 +511,12 @@ def edge_label_candidates(host_seg, orient, text_w, text_h):
     without ever leaving the wire it belongs to.
     """
     (x1, y1), (x2, y2) = host_seg
-    gap = 8
     out = []
     for t in (0.5, 0.35, 0.65, 0.2, 0.8):
         mx = x1 + (x2 - x1) * t
         my = y1 + (y2 - y1) * t
-        if orient == "h":
-            out.append((mx, my - text_h * 0.15 - gap))
-            out.append((mx, my + text_h * 0.85 + gap))
-        else:
-            out.append((mx + text_w / 2 + gap, my + text_h * 0.35))
-            out.append((mx - text_w / 2 - gap, my + text_h * 0.35))
+        out.append(label_baseline(mx, my, orient, text_w, text_h))
+        out.append(label_baseline(mx, my, orient, text_w, text_h, flip=True))
     return out
 
 
@@ -473,7 +530,9 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
     before it, which is what stops two of them landing on the same corner.
     """
     best = None
-    own = {id(seg) for seg in own_segments}
+    # By value: all_segments and own_segments are built separately, so the
+    # same wire is two different tuple objects.
+    own = set(own_segments)
     for idx, (lx, ly) in enumerate(
         edge_label_candidates(host_seg, orient, text_w, text_h)
     ):
@@ -481,7 +540,7 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
         block_penalty = sum(rect_overlap_area(rect, b) for b in block_rects)
         wire_penalty = sum(
             1 for seg in all_segments
-            if id(seg) not in own and seg_rect_clip(seg, rect)
+            if seg not in own and seg_rect_clip(seg, rect)
         )
         label_penalty = sum(rect_overlap_area(rect, r) for r in placed_rects)
         # The canvas can grow right and down but not up or left, so a label
@@ -492,6 +551,22 @@ def choose_edge_label_position(host_seg, orient, text_w, text_h,
         if best is None or score < best[0]:
             best = (score, lx, ly)
     return best[1], best[2]
+
+
+def net_key(e, from_side):
+    """Edges with the same key are drawn as one tree with a shared trunk."""
+    net = e.get("net")
+    return (e["from"], net, from_side) if net else None
+
+
+def net_attr_value(key):
+    """`data-net` for a net key: readable, and equal only for equal keys.
+
+    Ids and net names are free-form, so each part has its backslashes and
+    slashes escaped before joining; a bare `from/net` made `a/b` + `c` and
+    `a` + `b/c` the same net, and dropping the face merged two separate
+    trees."""
+    return "/".join(str(p).replace("\\", "\\\\").replace("/", "\\/") for p in key)
 
 
 def route_all(spec, blocks_by_id, g):
@@ -505,7 +580,10 @@ def route_all(spec, blocks_by_id, g):
     Edges carrying explicit `route.points` are skipped entirely: they do not
     occupy a port, because they never use one. Counting them shifted every
     other port on the block and produced visible jogs on wires that had nothing
-    to do with the hand-routed edge."""
+    to do with the hand-routed edge.
+
+    Members of one `net` that leave the same face share a single source port:
+    they are one wire until the router branches them."""
     auto_edges = [
         i for i, e in enumerate(spec["edges"])
         if not (e.get("route") or {}).get("points")
@@ -513,15 +591,23 @@ def route_all(spec, blocks_by_id, g):
 
     side_slots = {}
     edge_sides = {}
+    net_port = {}   # (from, net, side) -> edge index owning the shared port
+    port_owner = {}
     for i in auto_edges:
         e = spec["edges"][i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
         fs, ts = determine_sides(a, b, g, e)
         edge_sides[i] = (fs, ts)
-        side_slots.setdefault((a["id"], fs), []).append(
-            (_side_axis_key(g, b, fs), e["from"], e["to"], i)
-        )
+        key = net_key(e, fs)
+        if key is not None and key in net_port:
+            port_owner[i] = net_port[key]
+        else:
+            if key is not None:
+                net_port[key] = i
+            side_slots.setdefault((a["id"], fs), []).append(
+                (_side_axis_key(g, b, fs), e["from"], e["to"], i)
+            )
         side_slots.setdefault((b["id"], ts), []).append(
             (_side_axis_key(g, a, ts), e["from"], e["to"], i)
         )
@@ -544,7 +630,7 @@ def route_all(spec, blocks_by_id, g):
         fs, ts = edge_sides[i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
-        ia = side_slot_index[((a["id"], fs), i)]
+        ia = side_slot_index[((a["id"], fs), port_owner.get(i, i))]
         ib = side_slot_index[((b["id"], ts), i)]
         from_pt = side_endpoint(g, a, fs, ia, side_counts[(a["id"], fs)])
         to_pt = side_endpoint(g, b, ts, ib, side_counts[(b["id"], ts)])
@@ -571,7 +657,7 @@ def esc(s):
             .replace('"', "&quot;").replace("'", "&apos;"))
 
 
-def region_rect(info, g, content_y0, grid_w, canvas_w, canvas_h, span_canvas_w):
+def region_rect(info, g, content_y0, grid_w, canvas_w, regions_h, span_canvas_w):
     rows = info.get("rows") or []
     cols = info.get("cols") or []
     if rows:
@@ -589,7 +675,7 @@ def region_rect(info, g, content_y0, grid_w, canvas_w, canvas_h, span_canvas_w):
         x2 = (g["margin"] + cmax * (g["cell_w"] + g["gutter_x"])
               + g["cell_w"] + LANE_PAD_BOT)
         y1 = content_y0 + LANE_SIDE_PAD
-        y2 = canvas_h - LANE_SIDE_PAD
+        y2 = regions_h - LANE_SIDE_PAD
     else:
         return None
     return x1, y1, x2, y2
@@ -650,11 +736,12 @@ def text_color_for(*fill_hexes):
     return max(candidates, key=lambda c: min_contrast(c[1]))[0]
 
 
-def render(spec_path, out_path, theme_override=None):
-    with open(spec_path) as f:
-        spec = json.load(f)
+def build_svg(spec, theme_name, quiet=False):
+    """Lay out and draw `spec` in one fixed theme; returns the SVG lines.
 
-    theme_name, theme = theme_of(spec, theme_override)
+    Fills palette colours into `spec`, so a caller building twice passes
+    copies."""
+    theme = THEMES[theme_name]
     kind_attrs = kind_attrs_for(theme)
 
     g = grid_of(spec)
@@ -665,7 +752,7 @@ def render(spec_path, out_path, theme_override=None):
     # Fill in domain fill / border from the palette when missing.
     domains = spec.setdefault("domains", {})
     palette_idx = 0
-    for name, info in domains.items():
+    for info in domains.values():
         fill, border = DEFAULT_DOMAIN_PALETTE[palette_idx % len(DEFAULT_DOMAIN_PALETTE)]
         if not info.get("color"):
             info["color"] = fill
@@ -677,9 +764,41 @@ def render(spec_path, out_path, theme_override=None):
         elif not info.get("border"):
             info["border"] = theme["border"]
 
+    # Roles colour by function. Unlike the saturated domain palette, the role
+    # palette is a pale tint with a strong border, and it has a dark variant:
+    # a pale fill on a black canvas glares.
+    roles = spec.get("roles") or {}
+    role_palette = ROLE_PALETTE[theme_name]
+    for i, info in enumerate(roles.values()):
+        fill, border = role_palette[i % len(role_palette)]
+        info.setdefault("color", fill)
+        info.setdefault("border", border)
+    used_roles = []
+    for b in blocks:
+        r = b.get("role")
+        if r in roles and r not in used_roles:
+            used_roles.append(r)
+
+    # A domain whose only blocks are coloured by role paints nothing, so it
+    # stays out of the legend. Specs without roles keep every declared domain.
+    painted = set()
+    for b in blocks:
+        if not b.get("role") and b.get("domain"):
+            painted.add(b["domain"])
+        if b.get("domain_b"):
+            painted.add(b["domain_b"])
+    painted.update(spec.get("lanes") or {})
+    role_only = {b.get("domain") for b in blocks if b.get("role")} - painted
+    legend_domains = {k: v for k, v in domains.items() if k not in role_only}
+
     max_col = max(b["col"] for b in blocks)
     max_row = max(b["row"] for b in blocks)
+    # Header: title, then an optional one-line subtitle under it.
     title_h = 30 if spec.get("title") else 0
+    subtitle_y = title_h + 17
+    if spec.get("subtitle"):
+        title_h += SUBTITLE_H
+    has_optional = any(b.get("optional") for b in blocks)
     used_kinds = []
     seen = set()
     for e in spec.get("edges", []):
@@ -690,15 +809,20 @@ def render(spec_path, out_path, theme_override=None):
 
     # Legend card lives at the top-right of the canvas, so we reserve a column
     # of width LEGEND_W + 2 * LEGEND_PAD_OUTER on the right side of the grid.
-    has_legend = legend_mode != "none" and (bool(domains) or bool(used_kinds))
+    legend_sections = []
+    if legend_domains:
+        legend_sections.append(len(legend_domains))
+    if used_roles:
+        legend_sections.append(len(used_roles))
+    if has_optional:
+        legend_sections.append(1)
+    if used_kinds and legend_mode != "compact":
+        legend_sections.append(len(used_kinds))
+    has_legend = legend_mode != "none" and bool(legend_sections)
     legend_h = 0
     if has_legend:
-        if domains:
-            legend_h += LEGEND_HEADER_H + len(domains) * LEGEND_ROW_H
-        if used_kinds and legend_mode != "compact":
-            if domains:
-                legend_h += LEGEND_SECTION_GAP
-            legend_h += LEGEND_HEADER_H + len(used_kinds) * LEGEND_ROW_H
+        legend_h += sum(LEGEND_HEADER_H + n * LEGEND_ROW_H for n in legend_sections)
+        legend_h += LEGEND_SECTION_GAP * (len(legend_sections) - 1)
         legend_h += LEGEND_PAD_INNER * 2
 
     grid_w = g["margin"] * 2 + (max_col + 1) * g["cell_w"] + max_col * g["gutter_x"]
@@ -715,13 +839,23 @@ def render(spec_path, out_path, theme_override=None):
     # Two edges may legitimately connect the same pair (a request bus and its
     # response bus), so ids are disambiguated here rather than forbidden in
     # the spec.
+    # A suffixed id can equal another pair's base id ('a'->'b' twice and
+    # 'a'->'b-2' both give "edge_a_to_b-2"), so every base is reserved up front
+    # and a suffix is taken only when nothing else uses it.
+    bases = [svg_id(f"edge_{e['from']}_to_{e['to']}") for e in spec["edges"]]
+    taken = set(bases)
     edge_ids = []
-    seen_eids = {}
-    for e in spec["edges"]:
-        base = svg_id(f"edge_{e['from']}_to_{e['to']}")
-        n = seen_eids.get(base, 0)
-        seen_eids[base] = n + 1
-        edge_ids.append(base if n == 0 else f"{base}-{n + 1}")
+    first_use = set()
+    for base in bases:
+        if base not in first_use:
+            first_use.add(base)
+            edge_ids.append(base)
+            continue
+        n = 2
+        while f"{base}-{n}" in taken:
+            n += 1
+        taken.add(f"{base}-{n}")
+        edge_ids.append(f"{base}-{n}")
 
     # Pre-compute every drawn primitive's geometry so the canvas can be sized to
     # enclose it. Blocks, edge paths, edge labels, and group boxes can all
@@ -743,11 +877,20 @@ def render(spec_path, out_path, theme_override=None):
         (0, 0, grid_w, grid_h - title_h),
     )
 
+    edge_nets = [net_key(e, fs) for e, _, _, fs, _ in routed]
     requests = []
     request_edge = []
+    fixed_paths = []
     for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
         route_cfg = e.get("route") or {}
-        if route_cfg.get("points") or route_cfg.get("mode") == "direct":
+        if route_cfg.get("points"):
+            # Waypoints are final SVG coordinates; the search works pre-title.
+            fixed_paths.append(
+                [(float(p[0]), float(p[1]) - content_y0) for p in route_cfg["points"]]
+            )
+            continue
+        if route_cfg.get("mode") == "direct":
+            fixed_paths.append(manhattan(g, from_pt, to_pt, fs, ts))
             continue
         requests.append({
             "from_pt": from_pt, "to_pt": to_pt,
@@ -756,10 +899,16 @@ def render(spec_path, out_path, theme_override=None):
             "to_rect": raw_rects[block_index[e["to"]]],
             "from_idx": block_index[e["from"]],
             "to_idx": block_index[e["to"]],
+            "net": edge_nets[idx],
         })
         request_edge.append(idx)
-    searched = route_all_edges(lattice, requests)
+    searched, junctions = route_all_edges(lattice, requests, fixed_paths)
     searched_by_edge = dict(zip(request_edge, searched))
+    # Where each net member leaves its tree, in final (post-title) coordinates.
+    junction_by_edge = {
+        idx: (j[0], j[1] + content_y0)
+        for idx, j in zip(request_edge, junctions) if j is not None
+    }
 
     unroutable = []
     rendered_edges = []
@@ -786,7 +935,25 @@ def render(spec_path, out_path, theme_override=None):
             pts = [(p[0], p[1] + content_y0) for p in pts]
         rendered_edges.append((e, from_pt, to_pt, attrs, pts, edge_ids[idx]))
 
-    if unroutable:
+    # A net member's label belongs on its own branch, past the last point
+    # where any other member of the net leaves the shared trunk; on the trunk
+    # it would sit on wire that every member draws.
+    label_paths = {}
+    for edge_idx, (e, *_, pts, eid) in enumerate(rendered_edges):
+        key = edge_nets[edge_idx]
+        if key is None:
+            continue
+        own = pts
+        net_junctions = [
+            j for idx, j in junction_by_edge.items() if edge_nets[idx] == key
+        ]
+        for j in net_junctions:
+            tail = path_after(own, j)
+            if tail and len(tail) >= 2 and tail[0] != tail[-1]:
+                own = tail
+        label_paths[eid] = own
+
+    if unroutable and not quiet:
         print(
             "warning: no clear channel for "
             + ", ".join(unroutable)
@@ -807,15 +974,21 @@ def render(spec_path, out_path, theme_override=None):
         label = edge_label(e)
         if not label:
             continue
-        mx, my, orient, host_seg = label_anchor(pts, label_cfg_of(e))
+        cfg = label_cfg_of(e)
+        # An explicit `segment` / `t` indexes the edge's whole path, as the
+        # schema documents; only automatic placement is confined to a net
+        # member's own branch.
+        explicit_pos = bool(cfg) and ("segment" in cfg or "t" in cfg)
+        host_path = pts if explicit_pos else label_paths.get(eid, pts)
+        mx, my, orient, host_seg = label_anchor(host_path, cfg)
         font = 15
         text_w = max(text_width(label, font), font * 0.6)
         text_h = font
-        own_segments = [seg for seg in itertools.pairwise(pts)]
-        if label_cfg_of(e):
-            # Explicit placement wins outright; the author asked for it.
-            lx, ly = edge_label_candidates(host_seg, orient, text_w, text_h)[0]
-            lx, ly = (mx, ly) if orient == "h" else (lx, my)
+        own_segments = list(itertools.pairwise(pts))
+        if cfg:
+            # Explicit placement wins outright; the author asked for it. The
+            # anchor already carries dx / dy.
+            lx, ly = label_baseline(mx, my, orient, text_w, text_h)
         else:
             lx, ly = choose_edge_label_position(
                 host_seg, orient, text_w, text_h,
@@ -865,6 +1038,26 @@ def render(spec_path, out_path, theme_override=None):
     for _, _, x2, y2 in bound_boxes:
         content_right = max(content_right, x2)
         content_bottom = max(content_bottom, y2)
+    # Column lanes and bands run to the bottom of the drawing, which ends
+    # above the notes: the footnotes are not inside any clock domain.
+    regions_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
+    # Notes are a footnote under everything else, legend card and background
+    # regions included, and the canvas widens if one runs past the drawing.
+    notes = spec.get("notes") or []
+    notes_y0 = 0
+    if notes:
+        if has_legend:
+            content_bottom = max(content_bottom, title_h + LEGEND_PAD_OUTER + legend_h)
+        for regions in (spec.get("bands"), spec.get("lanes")):
+            for info in (regions.values() if isinstance(regions, dict) else ()):
+                rect = region_rect(info, g, content_y0, grid_w, grid_w, regions_h,
+                                   span_canvas_w=False)
+                if rect is not None:
+                    content_bottom = max(content_bottom, rect[3])
+        notes_y0 = content_bottom + 30
+        content_bottom = notes_y0 + NOTE_STEP * (len(notes) - 1) + 4
+        widest = max(text_width(n, 13) for n in notes)
+        content_right = max(content_right, g["margin"] + widest - legend_area_w)
     # Round up so the canvas dims stay integers and always fully enclose the
     # (possibly fractional) content extents.
     canvas_w = math.ceil(max(grid_w, content_right + g["margin"]) + legend_area_w)
@@ -877,10 +1070,21 @@ def render(spec_path, out_path, theme_override=None):
     # explicit <rect> below covers the viewBox proper.
     out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{canvas_w}" '
                f'height="{canvas_h}" viewBox="0 0 {canvas_w} {canvas_h}" '
-               f'font-family="{FONT_STACK}" '
+               f'font-family="{FONT_STACK}" role="img" '
                f'style="background:{theme["bg"]}">')
+    # Accessible name: a README embeds this as an <img>, and the title is
+    # what a screen reader announces for it.
+    out.append(f'  <title>{esc(spec.get("title") or spec.get("top") or "Block diagram")}'
+               f'</title>')
 
     out.append('  <defs>')
+    # `dir: "both"` points marker-start at `<id>-start`. Those used to be
+    # referenced but never defined, so the start head silently vanished; they
+    # are emitted only for the markers a bidirectional edge actually uses.
+    start_markers = {
+        kind_attrs.get(e.get("kind", "generic"), kind_attrs["generic"])["marker"]
+        for e in spec["edges"] if e.get("dir") == "both"
+    }
     # Per-kind arrowheads, color-matched to the line stroke so they read as one.
     for marker_id, color in [
         ("ah-solid",  theme["ink"]),
@@ -889,10 +1093,16 @@ def render(spec_path, out_path, theme_override=None):
         ("ah-axil",   theme["axil"]),
         ("ah-tilelink", theme["tilelink"]),
         ("ah-cdc",    theme["cdc"]),
+        ("ah-ctl",    theme["control"]),
     ]:
         out.append(f'    <marker id="{marker_id}" markerWidth="9" '
                    f'markerHeight="9" refX="8" refY="3" orient="auto">'
                    f'<path d="M0,0 L0,6 L8,3 z" fill="{color}"/></marker>')
+        if marker_id in start_markers:
+            out.append(f'    <marker id="{marker_id}-start" markerWidth="9" '
+                       f'markerHeight="9" refX="8" refY="3" '
+                       f'orient="auto-start-reverse">'
+                       f'<path d="M0,0 L0,6 L8,3 z" fill="{color}"/></marker>')
     out.append(f'    <marker id="ah-open" markerWidth="9" markerHeight="9" '
                f'refX="8" refY="3" orient="auto">'
                f'<path d="M0.5,0.5 L0.5,5.5 L8,3 z" fill="{theme["bg"]}" '
@@ -926,6 +1136,10 @@ def render(spec_path, out_path, theme_override=None):
         out.append(f'  <text x="{grid_w/2:.1f}" y="24" text-anchor="middle" '
                    f'font-size="21" font-weight="600" fill="{theme["ink"]}" '
                    f'letter-spacing="0.2">{esc(spec["title"])}</text>')
+    if spec.get("subtitle"):
+        out.append(f'  <text x="{grid_w/2:.1f}" y="{subtitle_y}" text-anchor="middle" '
+                   f'font-size="14" fill="{theme["ink_soft"]}">'
+                   f'{esc(spec["subtitle"])}</text>')
 
     # Background regions. Bands and lanes share geometry; lanes are just
     # domain-colored regions with a generated domain label.
@@ -933,7 +1147,7 @@ def render(spec_path, out_path, theme_override=None):
     if isinstance(spec_bands, dict) and spec_bands:
         for bid, info in spec_bands.items():
             rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, canvas_h,
+                info, g, content_y0, grid_w, canvas_w, regions_h,
                 span_canvas_w=False,
             )
             if rect is None:
@@ -950,7 +1164,7 @@ def render(spec_path, out_path, theme_override=None):
     if isinstance(spec_lanes, dict) and spec_lanes:
         for dname, info in spec_lanes.items():
             rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, canvas_h,
+                info, g, content_y0, grid_w, canvas_w, regions_h,
                 span_canvas_w=True,
             )
             if rect is None:
@@ -998,6 +1212,11 @@ def render(spec_path, out_path, theme_override=None):
             fill = theme["ext_fill"]
             border_color = theme["ext_border"]
             text_fill = theme["ext_text"]
+        elif b.get("role") in roles:
+            r = roles[b["role"]]
+            fill = r["color"]
+            border_color = r["border"]
+            text_fill = text_color_for(fill)
         elif b.get("domain_b"):
             fill = f'url(#grad-{svg_id(b["id"])})'
             border_color = theme["border"]
@@ -1009,11 +1228,15 @@ def render(spec_path, out_path, theme_override=None):
             fill = d.get("color", "#cccccc")
             border_color = d.get("border", theme["border"])
             text_fill = text_color_for(fill)
+        if b.get("optional"):
+            dash_attr = f' stroke-dasharray="{OPTIONAL_DASH}"'
         out.append(f'  <rect id="{esc(b["id"])}" x="{x:.0f}" y="{y:.0f}" '
                    f'width="{w}" height="{h}" fill="{fill}" '
                    f'stroke="{border_color}" stroke-width="1.4" '
                    f'rx="{BLOCK_RX}"{dash_attr} data-role="block"/>')
         cx = x + w / 2
+        # The module name in monospace, so it reads as the RTL identifier.
+        mono_attr = f' font-family="{MONO_STACK}"' if b.get("mono") else ""
         explicit_lines = b.get("lines")
         if explicit_lines:
             lines = block_label_lines(b)
@@ -1024,13 +1247,16 @@ def render(spec_path, out_path, theme_override=None):
             step = 17 if len(lines) == 2 else 15
             total_h = step * (len(lines) - 1)
             start_y = y + h / 2 - total_h / 2 + 5
+            # The first line is the block's name; the rest are detail, set
+            # lighter so the name still reads first in a dense block.
             for i, line in enumerate(lines):
-                weight = "600" if i == 0 else "500"
+                style = (f'font-weight="600"{mono_attr}' if i == 0
+                         else 'font-weight="400" opacity="0.85"')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{start_y + i * step:.0f}" '
                            f'text-anchor="middle" font-size="{font}" '
-                           f'font-weight="{weight}" fill="{text_fill}">'
+                           f'{style} fill="{text_fill}">'
                            f'{esc(line)}</text>')
         else:
             label = b.get("label", b["id"])
@@ -1041,8 +1267,8 @@ def render(spec_path, out_path, theme_override=None):
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy_main:.0f}" '
-                           f'text-anchor="middle" font-size="18" font-weight="600" '
-                           f'fill="{text_fill}">{esc(label)}</text>')
+                           f'text-anchor="middle" font-size="18" font-weight="600"'
+                           f'{mono_attr} fill="{text_fill}">{esc(label)}</text>')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy_sub:.0f}" '
@@ -1055,8 +1281,8 @@ def render(spec_path, out_path, theme_override=None):
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy:.0f}" '
-                           f'text-anchor="middle" font-size="18" font-weight="600" '
-                           f'fill="{text_fill}">{esc(lines[0])}</text>')
+                           f'text-anchor="middle" font-size="18" font-weight="600"'
+                           f'{mono_attr} fill="{text_fill}">{esc(lines[0])}</text>')
 
     if label_infos:
         out.append('  <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">')
@@ -1073,7 +1299,7 @@ def render(spec_path, out_path, theme_override=None):
 
     mask_attr = ' mask="url(#edge-label-clearance)"' if label_infos else ""
 
-    for e, from_pt, to_pt, attrs, pts, eid in rendered_edges:
+    for edge_idx, (e, from_pt, to_pt, attrs, pts, eid) in enumerate(rendered_edges):
         d = path_d(pts)
         dash_attr = f' stroke-dasharray="{attrs["dash"]}"' if attrs.get("dash") else ""
         # `dir: "both"` is how a bus that carries traffic in both directions
@@ -1082,11 +1308,23 @@ def render(spec_path, out_path, theme_override=None):
         start_attr = ""
         if e.get("dir") == "both":
             start_attr = f' marker-start="url(#{attrs["marker"]}-start)"'
+        # Members of a net overlap along their shared trunk on purpose; the
+        # validator reads data-net to tell that apart from two wires colliding.
+        key = edge_nets[edge_idx]
+        net_attr = f' data-net="{esc(net_attr_value(key))}"' if key else ""
         out.append(f'  <path id="{esc(eid)}" d="{d}" '
                    f'stroke="{attrs["stroke"]}" stroke-width="{attrs["stroke_width"]}" '
                    f'fill="none" marker-end="url(#{attrs["marker"]})"{start_attr}'
                    f'{dash_attr}{mask_attr} data-role="edge" '
-                   f'data-from="{esc(e["from"])}" data-to="{esc(e["to"])}"/>')
+                   f'data-from="{esc(e["from"])}" data-to="{esc(e["to"])}"{net_attr}/>')
+
+    # A dot where a net branches, so a tee reads as a connection and not as
+    # two wires that happen to touch.
+    for idx, (e, *_, attrs, pts, eid) in enumerate(rendered_edges):
+        j = junction_by_edge.get(idx)
+        if j is not None:
+            out.append(f'  <circle cx="{j[0]:.1f}" cy="{j[1]:.1f}" r="{JUNCTION_R}" '
+                       f'fill="{attrs["stroke"]}" data-role="junction"/>')
 
     for eid, label, lx, ly, font, _ in label_infos:
         out.append(f'  <text data-role="edge-label" data-owner="{esc(eid)}" '
@@ -1103,15 +1341,37 @@ def render(spec_path, out_path, theme_override=None):
             f'stroke-width="1" rx="6" data-role="legend"/>'
         )
         cur_y = ly + LEGEND_PAD_INNER
-        if domains:
+
+        def legend_header(text):
             out.append(
                 f'  <text x="{lx + LEGEND_W / 2:.0f}" '
                 f'y="{cur_y + 14:.0f}" text-anchor="middle" font-size="13" '
                 f'font-weight="700" fill="{theme["ink"]}" '
-                f'letter-spacing="0.4">Clock domains</text>'
+                f'letter-spacing="0.4">{text}</text>'
             )
+
+        swatch_sections = []
+        if legend_domains:
+            swatch_sections.append(("Clock domains", [
+                (info, f'{name}  {info["freq_mhz"]} MHz'
+                 if info.get("freq_mhz") is not None else name)
+                for name, info in legend_domains.items()
+            ]))
+        if used_roles:
+            swatch_sections.append(("Functions", [
+                (roles[r], roles[r].get("label") or r) for r in used_roles
+            ]))
+        if has_optional:
+            swatch_sections.append(("Blocks", [
+                ({"color": theme["bg"], "border": theme["ink_soft"],
+                  "dash": OPTIONAL_DASH}, "Optional (generate)"),
+            ]))
+        for n, (header, rows) in enumerate(swatch_sections):
+            if n:
+                cur_y += LEGEND_SECTION_GAP
+            legend_header(header)
             cur_y += LEGEND_HEADER_H
-            for name, info in domains.items():
+            for info, txt in rows:
                 sw_x = lx + LEGEND_PAD_INNER
                 sw_y = cur_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2
                 out.append(
@@ -1119,10 +1379,10 @@ def render(spec_path, out_path, theme_override=None):
                     f'width="{LEGEND_SWATCH_W}" height="{LEGEND_SWATCH_H}" '
                     f'fill="{info.get("color", "#cccccc")}" '
                     f'stroke="{info.get("border", theme["border"])}" '
-                    f'stroke-width="1.2" rx="2"/>'
+                    f'stroke-width="1.2" rx="2"'
+                    + (f' stroke-dasharray="{info["dash"]}"' if info.get("dash") else "")
+                    + '/>'
                 )
-                freq = info.get("freq_mhz")
-                txt = f'{name}  {freq} MHz' if freq is not None else name
                 out.append(
                     f'  <text x="{sw_x + LEGEND_SWATCH_W + 10}" '
                     f'y="{cur_y + LEGEND_ROW_H / 2 + 5:.0f}" font-size="13" '
@@ -1130,14 +1390,9 @@ def render(spec_path, out_path, theme_override=None):
                 )
                 cur_y += LEGEND_ROW_H
         if used_kinds and legend_mode != "compact":
-            if domains:
+            if swatch_sections:
                 cur_y += LEGEND_SECTION_GAP
-            out.append(
-                f'  <text x="{lx + LEGEND_W / 2:.0f}" '
-                f'y="{cur_y + 14:.0f}" text-anchor="middle" font-size="13" '
-                f'font-weight="700" fill="{theme["ink"]}" '
-                f'letter-spacing="0.4">Connection styles</text>'
-            )
+            legend_header("Connection styles")
             cur_y += LEGEND_HEADER_H
             descriptions = {
                 "axi-mm":     "AXI-MM data bus",
@@ -1145,6 +1400,7 @@ def render(spec_path, out_path, theme_override=None):
                 "axi-stream": "AXI-Stream",
                 "tilelink":   "TileLink / TL-UL",
                 "cdc":        "CDC traversal (re-clocked)",
+                "control":    "Control / sequencing",
                 "generic":    "Generic / discrete",
             }
             for k in used_kinds:
@@ -1169,12 +1425,114 @@ def render(spec_path, out_path, theme_override=None):
                 )
                 cur_y += LEGEND_ROW_H
 
-    out.append('</svg>')
+    for i, note in enumerate(notes):
+        out.append(f'  <text x="{g["margin"]}" y="{notes_y0 + i * NOTE_STEP:.0f}" '
+                   f'font-size="13" font-style="italic" fill="{theme["ink_soft"]}" '
+                   f'data-role="note">{esc(note)}</text>')
 
+    out.append('</svg>')
+    return out
+
+
+# Attributes that may differ between the light and dark renders of one spec.
+# Everything else - geometry, ids, text - must match, or the two layouts have
+# diverged and merging them would draw nonsense.
+THEMED_ATTRS = {"fill", "stroke", "stop-color"}
+_TAG_RE = re.compile(r"<[^<>]+>")
+_ATTR_RE = re.compile(r'([\w:-]+)="([^"]*)"')
+
+
+def merge_auto_theme(light, dark):
+    """Fold a dark render into a light one as `prefers-color-scheme` CSS.
+
+    Layout does not depend on the theme, so the two renders are the same
+    elements in the same order and differ only in colour. Each colour that
+    differs keeps its light value as the presentation attribute and gains a
+    class that a dark-scheme rule overrides: CSS beats presentation
+    attributes, and a renderer without CSS falls back to the light theme.
+    The canvas background moves from the inline `style` (which would beat the
+    stylesheet) into the stylesheet itself.
+
+    Every rule is scoped to an id on the root `<svg>`, derived from the
+    drawing so it is stable across renders. An SVG inlined into an HTML page
+    shares the page's stylesheet: a bare `svg` selector painted every SVG on
+    the page, and two inlined diagrams overrode each other's classes.
+    """
+    if len(light) != len(dark):
+        raise RuntimeError("auto theme: light and dark renders diverged")
+    classes = {}
+    backgrounds = None
+    out = []
+    for lline, dline in zip(light, dark):
+        if lline == dline:
+            out.append(lline)
+            continue
+        ltags, dtags = _TAG_RE.findall(lline), _TAG_RE.findall(dline)
+        if len(ltags) != len(dtags) or _TAG_RE.sub("", lline) != _TAG_RE.sub("", dline):
+            raise RuntimeError(f"auto theme: renders diverged at {lline.strip()!r}")
+        merged = []
+        for ltag, dtag in zip(ltags, dtags):
+            if ltag == dtag:
+                merged.append(ltag)
+                continue
+            la, da = dict(_ATTR_RE.findall(ltag)), dict(_ATTR_RE.findall(dtag))
+            diff = {k: da.get(k) for k in la.keys() | da.keys() if la.get(k) != da.get(k)}
+            if not set(diff) <= THEMED_ATTRS | {"style"} or "class" in la:
+                raise RuntimeError(f"auto theme: renders diverged at {ltag!r}")
+            if "style" in diff:
+                backgrounds = (la["style"], da["style"])
+                ltag = ltag.replace(f' style="{la["style"]}"', "")
+            css = tuple(sorted((k, v) for k, v in diff.items() if k != "style"))
+            if css:
+                cls = classes.setdefault(css, f"hd-dk{len(classes)}")
+                end = "/>" if ltag.endswith("/>") else ">"
+                ltag = f'{ltag[:-len(end)]} class="{cls}"{end}'
+            merged.append(ltag)
+        texts = _TAG_RE.split(lline)
+        out.append("".join(t + m for t, m in zip(texts, [*merged, ""])))
+
+    # Both renders feed the id: two specs can draw the same light theme yet
+    # differ in dark (an explicit role colour), and sharing an id would let
+    # one's dark rules repaint the other. Length-prefixed, so no split of the
+    # two texts is ambiguous.
+    light_text, dark_text = "\n".join(light), "\n".join(dark)
+    digest = hashlib.sha1(f"{len(light_text)}:{light_text}{dark_text}".encode())
+    root = "hd-" + digest.hexdigest()[:10]
+    dark_rules = [
+        f"      #{root} .{cls} {{ {'; '.join(f'{k}: {v}' for k, v in css)} }}"
+        for css, cls in classes.items()
+    ]
+    style = ["  <style>"]
+    if backgrounds:
+        style.append(f"    #{root} {{ {backgrounds[0]} }}")
+        dark_rules.insert(0, f"      #{root} {{ {backgrounds[1]} }}")
+    style += ["    @media (prefers-color-scheme: dark) {", *dark_rules, "    }",
+              "  </style>"]
+    # Ahead of everything it styles, but after <title>, which accessibility
+    # tools expect as the first child.
+    at = next(i for i, line in enumerate(out) if line.startswith("<svg"))
+    out[at] = out[at].replace("<svg ", f'<svg id="{root}" ', 1)
+    at += 1
+    if out[at].lstrip().startswith("<title>"):
+        at += 1
+    return out[:at] + style + out[at:]
+
+
+def render(spec_path, out_path, theme_override=None):
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
+    theme_name = theme_name_of(spec, theme_override)
+    if theme_name == "auto":
+        out = merge_auto_theme(
+            build_svg(copy.deepcopy(spec), "light"),
+            build_svg(copy.deepcopy(spec), "dark", quiet=True),
+        )
+    else:
+        out = build_svg(spec, theme_name)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(out))
-    print(f"Wrote {out_path}: {len(blocks)} blocks, {len(spec['edges'])} edges, "
-          f"{len(domains)} domains, theme={theme_name}")
+    print(f"Wrote {out_path}: {len(spec['blocks'])} blocks, {len(spec['edges'])} edges, "
+          f"{len(spec.get('domains') or {})} domains, theme={theme_name}")
 
 
 def main():
@@ -1184,7 +1542,7 @@ def main():
     )
     parser.add_argument("spec", help="input spec (.json)")
     parser.add_argument("output", help="output diagram (.svg)")
-    parser.add_argument("--theme", choices=("light", "dark"),
+    parser.add_argument("--theme", choices=("light", "dark", "auto"),
                         help="override the spec's theme")
     parser.add_argument("--skip-spec-check", action="store_true",
                         help="render without validating the spec first "
