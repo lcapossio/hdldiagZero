@@ -58,6 +58,10 @@
   one of them can share a short run with a wire leaving its neighbour
   (OVERLAP). Across 257 stress specs, OVERLAP rose from 26 to 47 against
   1.3.0, while PERPENDICULAR fell from 154 to 0 and CROSSING from 15 to 2.
+  On 300 specs with blocks a few pixels apart, the endpoint halos and the
+  mid-gap stubs add to it: OVERLAP 35 to 42 against pricing crossings
+  alone, while blind fallbacks fell from 77 to 36 and PERPENDICULAR from
+  71 to 54.
 
 ## 1.3.0
 

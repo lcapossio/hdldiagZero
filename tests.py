@@ -2356,6 +2356,61 @@ def test_staggered_facing_ports_bend_mid_gap() -> None:
                                 f"{out.stdout.strip()!r}")
 
 
+def test_stub_length_rules() -> None:
+    """_stub_point: which blocks in front of a port shorten its stub.
+
+    A's right-face port at y=20; the other block's left face is `ahead` px
+    away. The partner gets a mid-gap stub when under two clearances; any
+    other block only when the full 12px stub would land within 3px of it,
+    the 3px itself included - on the last halo's edge counts as inside it,
+    so a stub exactly 3px off had no way out and the wire fell back to the
+    direct route (opus_review2 tight/t277)."""
+    routing = _skill_module("routing")
+    a = (0.0, 0.0, 100.0, 40.0)
+    cases = [
+        # (ahead, block's y span, is partner, expected stub length)
+        (20.0, (0.0, 40.0), True, 10.0),
+        (24.0, (0.0, 40.0), True, 12.0),
+        (20.0, (25.0, 60.0), True, 12.0),   # beside the port, not in front
+        (14.0, (0.0, 40.0), False, 7.0),
+        (15.0, (0.0, 40.0), False, 7.5),    # full stub exactly 3px off
+        (16.0, (0.0, 40.0), False, 12.0),
+        (20.0, (0.0, 40.0), False, 12.0),
+    ]
+    for ahead, (y1, y2), partner, want in cases:
+        other = (100.0 + ahead, y1, 200.0 + ahead, y2)
+        got = routing._stub_point((100.0, 20.0), "right", a, [a, other],
+                                  other if partner else None)
+        if abs(got[0] - 100.0 - want) > 1e-6 or got[1] != 20.0:
+            FAILURES.append(
+                f"[stub-length] ahead={ahead} span={y1}..{y2} partner={partner}: "
+                f"stub at {got}, expected length {want}")
+    # The t277 layout end to end: B1's right face 15px from B2.
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": False,
+            "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [
+                {"id": "b0", "label": "B0", "domain": "d", "row": 1.5, "col": 1.5,
+                 "w": 334, "h": 64},
+                {"id": "b1", "label": "B1", "domain": "d", "row": 0.25, "col": 1.0, "w": 70},
+                {"id": "b2", "label": "B2", "domain": "d", "row": 0.25, "col": 1.25},
+                {"id": "b3", "label": "B3", "domain": "d", "row": 2.0, "col": 0.0, "w": 70},
+            ],
+            "edges": [
+                {"from": "b3", "to": "b1", "kind": "generic", "width": 8},
+                {"from": "b0", "to": "b1", "kind": "generic", "width": 8},
+                {"from": "b1", "to": "b3", "kind": "generic", "width": 1},
+                {"from": "b0", "to": "b3", "kind": "generic", "width": 8,
+                 "from_side": "top", "to_side": "left"},
+            ],
+        }
+        svg, proc = _render_spec(tmp, "t277", spec, "stub-length-render")
+        if svg is not None and "no path at all" in (proc.stderr or ""):
+            FAILURES.append(f"[stub-length] t277 fell back: {proc.stderr.strip()!r}")
+
+
 def test_stub_ignores_block_beside_port() -> None:
     """A block close to a port but not in front of it leaves the stub alone.
 
@@ -3770,6 +3825,7 @@ def main() -> int:
     test_validator_warns_wire_near_foreign_block()
     test_adjacent_wired_blocks_route_straight()
     test_staggered_facing_ports_bend_mid_gap()
+    test_stub_length_rules()
     test_stub_ignores_block_beside_port()
     test_validator_trusts_renderer_names()
     test_unrelated_stubs_keep_their_own_lines()
