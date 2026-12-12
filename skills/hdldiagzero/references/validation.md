@@ -195,11 +195,18 @@ block `x/y/width/height` values, or prefer `route.mode` when a standard route
 is enough.
 
 ### PERPENDICULAR
-Almost always explicit `route.points`: the router leaves and enters
-perpendicular by construction. The one other source is the fallback the
-renderer draws for an edge the search could not place at all - that prints a
-`warning: no path at all for ...` on stderr, so check there before hunting
-the JSON. A route point on a block's left/right side
+Usually explicit `route.points`: the router leaves and enters perpendicular,
+with end segments over 4px, wherever the blocks leave room. Two other
+sources print a warning on stderr, so check there before hunting the JSON:
+
+- `warning: no room to bend for ...`: a block stands 8px or less in front of
+  a port, so the wire has to bend within 4px of it. Usually two facing
+  blocks whose ports do not line up. Move the blocks apart, or line them up
+  so the ports meet straight on.
+- `warning: no path at all for ...`: the fallback the renderer draws for an
+  edge the search could not place at all. Give it room, as for CROSSING.
+
+A route point on a block's left/right side
 must connect to a horizontal segment; a point on a top/bottom side must connect
 to a vertical segment. The segment must point outward from the block before it
 turns. Add a short stub:
@@ -244,7 +251,8 @@ wires run in different channels.
 ### ARROW_NEAR_BLOCK
 A wire passes within 6px of a block it does not connect to, where it is hard
 to tell from the block's border. The router keeps 12px and only comes closer
-for a wire with no channel that wide (stderr: `no clear channel`). Widen
+for a wire with no channel that wide; stderr's `no clear channel` names every
+wire drawn closer than 12px to a foreign block, net members included. Widen
 `gutter_x` / `gutter_y`, or move the blocks so the wire has a channel. With
 hand-written `route.points`, move the waypoints off the block.
 

@@ -69,6 +69,12 @@ MIN_BAND_W = 2 * CLEARANCE  # narrower bands cannot hold a wire at all
 # warning reports wires closer than CLEARANCE / 2.
 SEARCH_PADS = (CLEARANCE, CLEARANCE / 2, 3.0)
 
+# A bent wire's first and last segments must be longer than this to read as
+# leaving / entering their block perpendicularly - validate.py's
+# EDGE_TOLERANCE. Two staggered ports facing each other across a gap of
+# twice this or less cannot both get one (see short_end).
+MIN_END_SEGMENT = 4.0
+
 
 # Search directions; a state's direction is an index into this.
 DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -193,7 +199,7 @@ def _nearest_index(values, v):
     return best
 
 
-def _stub_point(pt, side, rect, blocks=()):
+def _stub_point(pt, side, rect, blocks=(), partner=None):
     """First point outside the block: CLEARANCE clear of its face.
 
     The stub is *not* snapped to an existing lattice line. Snapping was a bug:
@@ -203,31 +209,48 @@ def _stub_point(pt, side, rect, blocks=()):
     inserting that coordinate into the lattice keeps every port perpendicular
     and every first segment short.
 
-    Where a block in *blocks* stands ahead of the face closer than two
-    clearances, the full stub would land in its halo, or past it. The stub
-    then stops halfway across the gap: two facing ports meet on one line
-    down the middle, and both end segments keep the same visible length,
-    instead of one stub reaching across the other's and leaving a 3px end.
+    Only a block in *blocks* standing squarely in front of the port - its span
+    across the face covers the port - can shorten the stub; one off to the
+    side leaves it alone, and the search's halo keeps the wire off it.
+
+    * *partner*, the block at the wire's other end, closer than two
+      clearances: the stub stops halfway across the gap. Two facing ports
+      then bend on one line down the middle and both end segments keep the
+      same length, instead of one stub reaching across the other's and
+      leaving a 3px end.
+    * Any other block: only when the full stub would land within the last
+      cramped clearance (SEARCH_PADS[-1]) of it. Halving the gap toward
+      every nearby block put the stubs of unrelated wires leaving two facing
+      blocks on the same mid-gap line, where they overlapped.
     """
     dx, dy = SIDE_DELTA[side]
     x1, y1, x2, y2 = rect
     face = (x2 if dx > 0 else x1) if dx else (y2 if dy > 0 else y1)
     sign = dx or dy
+    across = pt[1] if dx else pt[0]
+    partner = tuple(partner) if partner is not None else None
     length = CLEARANCE
     for r in blocks:
-        if tuple(r) == tuple(rect):
+        r = tuple(r)
+        if r == tuple(rect):
             continue
         rx1, ry1, rx2, ry2 = r
-        # How far ahead the block's near edge is, and whether the full stub
-        # would sit inside its halo.
+        lo, hi = (ry1, ry2) if dx else (rx1, rx2)
+        if not lo - EPS <= across <= hi + EPS:
+            continue
         if dx:
             ahead = (rx1 - face) if dx > 0 else (face - rx2)
-            sx, sy = face + sign * CLEARANCE, pt[1]
         else:
             ahead = (ry1 - face) if dy > 0 else (face - ry2)
-            sx, sy = pt[0], face + sign * CLEARANCE
-        within = max(rx1 - sx, sx - rx2, ry1 - sy, sy - ry2) < CLEARANCE - EPS
-        if within and ahead > 0:
+        if ahead <= 0:
+            continue
+        if r == partner:
+            shorten = ahead < 2 * CLEARANCE - EPS
+        else:
+            # On the last halo's edge counts as inside it (seg_rect_clip), so
+            # a stub exactly that far off would have no way out.
+            shorten = ahead - CLEARANCE < SEARCH_PADS[-1] + EPS
+        if shorten:
             length = min(length, ahead / 2)
     if dx:
         return (face + sign * length, pt[1])
@@ -352,8 +375,8 @@ def route_edge(lattice, from_pt, to_pt, from_side, to_side,
     drawn (a diagram with one ugly wire beats a crash), and the validator
     will report whatever the fallback produced.
     """
-    src = _stub_point(from_pt, from_side, from_rect, lattice.blocks)
-    dst = _stub_point(to_pt, to_side, to_rect, lattice.blocks)
+    src = _stub_point(from_pt, from_side, from_rect, lattice.blocks, to_rect)
+    dst = _stub_point(to_pt, to_side, to_rect, lattice.blocks, from_rect)
     xs = _sorted_insert(lattice.xs_base, (from_pt[0], to_pt[0], src[0], dst[0]))
     ys = _sorted_insert(lattice.ys_base, (from_pt[1], to_pt[1], src[1], dst[1]))
 
@@ -445,7 +468,8 @@ def route_branch(lattice, tree, src, to_pt, to_side, to_rect, from_idx, to_idx,
     is only the new part from the junction on - or None when the lattice
     offers no path.
     """
-    dst = _stub_point(to_pt, to_side, to_rect, lattice.blocks)
+    dst = _stub_point(to_pt, to_side, to_rect, lattice.blocks,
+                      lattice.blocks[from_idx])
     tree_pts = [p for path in tree for p in path]
     xs = _sorted_insert(lattice.xs_base, [p[0] for p in tree_pts] + [to_pt[0], dst[0]])
     ys = _sorted_insert(lattice.ys_base, [p[1] for p in tree_pts] + [to_pt[1], dst[1]])
@@ -471,6 +495,40 @@ def route_branch(lattice, tree, src, to_pt, to_side, to_rect, from_idx, to_idx,
     return simplify_path(prefix + path[1:] + [to_pt]), junction, branch
 
 
+def _hugs_foreign_block(lattice, pts, from_idx, to_idx):
+    """Does the drawn wire come within CLEARANCE of a block it does not end on?
+
+    Judged on the finished path rather than on the clearance it was searched
+    with: a net member that branches off a squeezed trunk draws that trunk
+    too, and a stub cut short by a block in front of it (_stub_point) sits
+    close to that block whatever the search kept.
+    """
+    segs = list(itertools.pairwise(pts))
+    for i, r in enumerate(lattice.blocks):
+        if i in (from_idx, to_idx):
+            continue
+        halo = inflate(r, CLEARANCE - EPS)
+        if any(seg_rect_clip(seg, halo) for seg in segs):
+            return True
+    return False
+
+
+def short_end(pts):
+    """Does a bent wire start or end with a segment too short to read as
+    perpendicular to its block (MIN_END_SEGMENT or less)?
+
+    The router only draws one where the blocks leave no room: two ports that
+    do not line up, facing each other across a gap of 2 * MIN_END_SEGMENT
+    or less, where the stubs meet halfway (_stub_point).
+    """
+    if len(pts) < 3:
+        return False
+    return any(
+        abs(a[0] - b[0]) + abs(a[1] - b[1]) <= MIN_END_SEGMENT + EPS
+        for a, b in ((pts[0], pts[1]), (pts[-1], pts[-2]))
+    )
+
+
 def route_all_edges(lattice, requests, fixed=()):
     """Route every edge, hardest first, so long wires claim channels early.
 
@@ -489,10 +547,11 @@ def route_all_edges(lattice, requests, fixed=()):
     search is priced against them like any other routed wire.
 
     A wire with no clear channel is searched again with smaller clearances
-    (SEARCH_PADS); `cramped[i]` marks those. Blocks are hard obstacles and
-    clearance is a preference, so a wire squeezed past a block beats the
-    caller's last resort, which knows nothing of blocks. A request left None
-    had no path even then.
+    (SEARCH_PADS). Blocks are hard obstacles and clearance is a preference,
+    so a wire squeezed past a block beats the caller's last resort, which
+    knows nothing of blocks. `cramped[i]` marks every wire drawn closer than
+    CLEARANCE to a block it does not end on (_hugs_foreign_block). A request
+    left None had no path even then.
 
     Returns (results, junctions, cramped), each in the caller's order.
     """
@@ -522,7 +581,7 @@ def route_all_edges(lattice, requests, fixed=()):
         pts = None
         if net is not None and trees.get(net):
             src = _stub_point(r["from_pt"], r["from_side"], r["from_rect"],
-                              lattice.blocks)
+                              lattice.blocks, r["to_rect"])
             found = route_branch(
                 lattice, trees[net], src, r["to_pt"], r["to_side"], r["to_rect"],
                 r["from_idx"], r["to_idx"], [seg for seg, _ in routed],
@@ -541,9 +600,10 @@ def route_all_edges(lattice, requests, fixed=()):
                 others, pad,
             )
             if pts:
-                cramped[i] = pad < CLEARANCE
                 routed.extend((seg, net) for seg in itertools.pairwise(pts))
         results[i] = pts
+        if pts:
+            cramped[i] = _hugs_foreign_block(lattice, pts, r["from_idx"], r["to_idx"])
         if pts and net is not None:
             trees.setdefault(net, []).append(pts)
 

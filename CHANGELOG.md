@@ -10,8 +10,8 @@
   for whole wires, never counts one. `CROSS_COST` was effectively zero. The
   router now charges a crossing on the step that reaches it. In
   `sample_soc` the interconnect's two AXI-L wires nest instead of crossing
-  twice (1 ARROW_CROSSING warning to 0); `sample_opentitan_depth2` goes from 8
-  to 7.
+  twice (1 ARROW_CROSSING warning to 0). `sample_opentitan_depth2` keeps its
+  8 warnings, with one crossing point fewer (10 to 9).
 - A wire no longer runs along its own block's face. The search exempted a
   wire's endpoint blocks from their clearance halo, so it could reach the
   face line and slide along it, leaving a zero-length end segment drawn on
@@ -19,16 +19,22 @@
   hair, since the stubs sit on its edge), so wires leave and enter square.
   Where two wired blocks stand closer than two clearances, their halos
   shrink for that wire only, just enough to let its stubs out.
-- Between facing blocks closer than two clearances, a port's stub stops
-  halfway across the gap instead of 12px out. Two facing ports at different
-  heights now bend once, down the middle, rather than leaving a 3px end
-  segment (PERPENDICULAR).
+- Where the block at a wire's other end stands squarely in front of a port,
+  closer than two clearances, the port's stub stops halfway across the gap
+  instead of 12px out. Two facing ports at different heights now bend once,
+  down the middle, rather than leaving a 3px end segment (PERPENDICULAR).
+  Any other block in front shortens the stub only when the full stub would
+  land within 3px of it, so unrelated wires leaving two facing blocks keep
+  their own lines. A gap of 8px or less has no room for an end segment over
+  4px; the render says so (stderr: `no room to bend`).
 - A wire with no channel that keeps the clearance is searched again at half
   the clearance, then at 3px (stderr: `no clear channel`) - never at zero,
   where a wire drawn in the seam between two blocks vanishes into both
   borders. The direct fallback, which ignores blocks and so could draw
   straight through one, is now only for a wire with no path around the
-  blocks at all (stderr: `no path at all`).
+  blocks at all (stderr: `no path at all`). `no clear channel` names every
+  wire drawn closer than the clearance to a block it does not end on,
+  including a net member that rides a squeezed trunk.
 
 ### Validation
 
@@ -37,6 +43,13 @@
   a wire connects come from the SVG's `data-from` / `data-to`.
 - `validation.md`: a CROSSING can also come from a spec's own `direct` or
   `route.points` wire, not only from the fallback.
+- CROSSING takes a wire's blocks from `data-from` / `data-to` too. Judged by
+  where the wire ends, a hand-routed wire straight through a block, into a
+  port within 4px of that block's face, counted the block as its own and
+  went unreported.
+- Legend swatches are recognised by an id starting with `legend`, in every
+  rule. Several rules skipped any wire with `legend` anywhere in its id, so
+  every wire of a block named, say, `legend_src` went unchecked.
 
 ### Known issue
 

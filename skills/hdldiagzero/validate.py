@@ -117,6 +117,17 @@ def same_net(a, b):
     return bool(a.net) and a.net == b.net
 
 
+def is_legend(arrow):
+    """A swatch in the legend key, not a wire of the drawing.
+
+    The renderer names them legend-arrow-<kind>; SVGs from elsewhere are
+    matched by the same id prefix as legend blocks. A prefix, not a
+    substring: edge ids are built from block ids, and an edge to a block
+    named 'legend_src' is still a wire.
+    """
+    return arrow.id.lower().startswith("legend")
+
+
 @dataclass
 class Marker:
     id: str
@@ -485,7 +496,7 @@ def check_floating_endpoints(blocks, arrows):
     """Every real arrow must begin and end on some block edge."""
     violations = []
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for which, endpoint in (("start", a.points[0]), ("end", a.points[-1])):
             b, _side = endpoint_block_side(endpoint, blocks)
@@ -503,11 +514,16 @@ def check_floating_endpoints(blocks, arrows):
 def check_crossings(blocks, arrows):
     violations = []
     for a in arrows:
-        connected = set()
-        for ep in (a.points[0], a.points[-1]):
-            for b in blocks:
-                if endpoint_on_rect(ep, b.rect):
-                    connected.add(b.id)
+        # The renderer names an edge's blocks; trust that over geometry, or a
+        # wire ending within EDGE_TOLERANCE of a foreign block would count as
+        # attached to it and could run straight through it unreported. SVGs
+        # from elsewhere fall back to endpoints on a block's edge.
+        connected = {a.from_id, a.to_id} - {""}
+        if not connected:
+            connected = {
+                b.id for b in blocks for ep in (a.points[0], a.points[-1])
+                if endpoint_on_rect(ep, b.rect)
+            }
         for seg in segments(a):
             for b in blocks:
                 if b.id in connected:
@@ -535,7 +551,7 @@ def check_perpendicular_ports(blocks, arrows):
     """
     violations = []
     for a in arrows:
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         if len(a.points) < 2:
             continue
@@ -580,7 +596,7 @@ def check_perpendicular_ports(blocks, arrows):
 
 def direct_route_has_channel_conflict(direct, arrow, arrows, texts):
     for other in arrows:
-        if (other is arrow or other.id.startswith("legend-arrow")
+        if (other is arrow or is_legend(other)
                 or same_net(arrow, other)):
             # A straight member wire would run along its own net's trunk,
             # which is sharing, not a conflict.
@@ -609,7 +625,7 @@ def check_unnecessary_loops(blocks, arrows, texts):
     """
     violations = []
     for a in arrows:
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         if len(a.points) < 3:
             continue
@@ -740,10 +756,10 @@ def check_overlapping_segments(arrows):
     violations = []
     seen = set()
     for i, a in enumerate(arrows):
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         for b in arrows[i + 1:]:
-            if b.id.startswith("legend-arrow") or same_net(a, b):
+            if is_legend(b) or same_net(a, b):
                 continue
             for s1 in segments(a):
                 for s2 in segments(b):
@@ -927,8 +943,8 @@ def arrow_midpoint(arrow):
 
 def check_bitwidth_labels(arrows, texts):
     """Each long arrow must have a text label (containing a digit) within
-    TEXT_LABEL_PROXIMITY of its path. Short arrows and ones with 'legend' in
-    their id are exempt (they're typically swatches in a key)."""
+    TEXT_LABEL_PROXIMITY of its path. Short arrows and legend swatches
+    (is_legend) are exempt."""
     violations = []
     arrow_owned_texts = {a.id: [] for a in arrows}
     for tb in texts:
@@ -948,7 +964,7 @@ def check_bitwidth_labels(arrows, texts):
     for a in arrows:
         if path_length(a) < BITWIDTH_MIN_ARROW_LEN:
             continue
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         labels = arrow_owned_texts[a.id]
         if not any(t.strip() for t in labels):
@@ -971,7 +987,7 @@ def check_diagonal_arrows(arrows):
     violations = []
     seen = set()
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for (x1, y1), (x2, y2) in segments(a):
             if abs(x1 - x2) > 0.5 and abs(y1 - y2) > 0.5:
@@ -991,7 +1007,7 @@ def check_diagonal_arrows(arrows):
 def check_stub_arrows(arrows, markers):
     violations = []
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         if not a.marker_id or a.marker_id not in markers:
             continue
@@ -1020,10 +1036,10 @@ def check_arrow_crossings(arrows):
     warnings = []
     seen = set()
     for i, a in enumerate(arrows):
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for b in arrows[i + 1:]:
-            if "legend" in b.id.lower() or same_net(a, b):
+            if is_legend(b) or same_net(a, b):
                 continue
             if (a.id, b.id) in seen:
                 continue
@@ -1057,7 +1073,7 @@ def check_arrows_near_blocks(blocks, arrows):
     """
     warnings = []
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         # The renderer names an edge's blocks; trust that over geometry, or
         # a wire ending close to a foreign block would count as attached to
@@ -1101,7 +1117,7 @@ def check_isolated_blocks(blocks, arrows):
     for b in blocks:
         touched = False
         for a in arrows:
-            if "legend" in a.id.lower():
+            if is_legend(a):
                 continue
             for pt in (a.points[0], a.points[-1]):
                 if endpoint_on_rect(pt, b.rect, tol=EDGE_TOLERANCE + CLEARANCE_SLACK):
