@@ -113,8 +113,9 @@ class Arrow:
     # data-net: members of one net share their trunk on purpose, so overlap,
     # spacing, crossing and shared-port checks do not apply between them.
     net: str = ""
-    # False for a path that closes (Z) or lifts the pen (a second M): not
-    # one wire, so it cannot cross "itself" (SELF_CROSSING).
+    # False for a path that lifts the pen (a moveto to a new point) or has
+    # curves, which parse_path reduces to chords: SELF_CROSSING cannot judge
+    # it as one straight-segment wire.
     single: bool = True
 
 
@@ -235,8 +236,11 @@ def text_bbox(elem):
     )
 
 
-def parse_path(d):
-    """Parse SVG path 'd' to a list of (x,y) waypoints. Curves -> endpoints only."""
+def parse_path(d, lifts=None):
+    """Parse SVG path 'd' to a list of (x,y) waypoints. Curves -> endpoints only.
+
+    When *lifts* is a list, the index of every point a moveto jumps to (away
+    from the current point, after the first) is appended to it."""
     tokens = _PATH_TOKEN.findall(d)
     points = []
     cx = cy = 0.0
@@ -266,6 +270,8 @@ def parse_path(d):
             x = take_num(); y = take_num()
             if rel and points:
                 x += cx; y += cy
+            if lifts is not None and points and (x, y) != (cx, cy):
+                lifts.append(len(points))
             cx, cy = x, y
             sx, sy = cx, cy
             points.append((cx, cy))
@@ -399,18 +405,17 @@ def parse_svg(path):
             pass
         if tag == "path":
             d = elem.get("d", "")
-            pts = parse_path(d)
+            lifts = []
+            pts = parse_path(d, lifts)
             if len(pts) < 2:
                 continue
             aid = elem.get("id", f"path{len(arrows)}")
-            cmds = re.findall(r"[A-Za-z]", d)
             arrows.append(Arrow(
                 aid, pts, mid, sw,
                 from_id=elem.get("data-from", "") or "",
                 to_id=elem.get("data-to", "") or "",
                 net=elem.get("data-net", "") or "",
-                single=(sum(c in "Mm" for c in cmds) <= 1
-                        and not any(c in "Zz" for c in cmds)),
+                single=not lifts and not re.search(r"[CcSsQqTtAa]", d),
             ))
         elif tag == "line":
             try:
@@ -551,6 +556,9 @@ def check_self_crossings(arrows):
     for a in arrows:
         if is_legend(a) or not a.single:
             continue
+        p0, p1 = a.points[0], a.points[-1]
+        if abs(p0[0] - p1[0]) + abs(p0[1] - p1[1]) < 1e-6:
+            continue    # a closed outline, not a wire
         # A repeated waypoint draws nothing; dropping it keeps the wire's
         # real neighbours adjacent.
         segs = [s for s in segments(a)
@@ -562,9 +570,7 @@ def check_self_crossings(arrows):
                 if j == i + 1:
                     # Neighbours share a corner; they only collide by
                     # reversing along one line.
-                    ov = collinear_overlap(s1, s2, min_len=0.5)
-                    if ov is not None:
-                        hit = ov[1]
+                    hit = reversal(s1, s2)
                 elif all(is_axis(s) for s in (s1, s2)):
                     hit = axis_meet(s1, s2)
                 else:
@@ -585,6 +591,20 @@ def check_self_crossings(arrows):
 
 def is_axis(seg):
     return (abs(seg[0][0] - seg[1][0]) < 1e-6) or (abs(seg[0][1] - seg[1][1]) < 1e-6)
+
+
+def reversal(s1, s2, min_len=0.5):
+    """The shared corner when s2 turns straight back along s1 by at least
+    *min_len* px, or None. Any slope."""
+    (ax, ay), (bx, by) = s1
+    cx, cy = s2[1]
+    v1x, v1y, v2x, v2y = bx - ax, by - ay, cx - bx, cy - by
+    n1, n2 = math.hypot(v1x, v1y), math.hypot(v2x, v2y)
+    if min(n1, n2) < min_len:
+        return None
+    if abs(v1x * v2y - v1y * v2x) > 1e-6 * n1 * n2:
+        return None
+    return (bx, by) if v1x * v2x + v1y * v2y < 0 else None
 
 
 def any_meet(s1, s2, tol=1e-6):

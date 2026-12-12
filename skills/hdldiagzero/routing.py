@@ -235,31 +235,26 @@ def _stub_point(pt, side, rect, blocks=(), partner=None, partner_side=None):
       gap others already use; keeping both full stubs there instead made
       them overshoot and detour. Neither rule wins on the stress specs.)
     * Any other block, squarely in front or off to the side, that the full
-      stub would land closer than STUB_KEEP to (measured as its halo is):
-      the stub stops STUB_KEEP short of it, or halfway when the gap is
-      narrower than that - but only when that takes the stub farther from
-      the block, and to an end of MIN_END_SEGMENT or less only when the
-      full stub sits within the last search pad (SEARCH_PADS[-1]), where no
-      search could leave it. Halving toward every nearby block put the
-      stubs of unrelated wires leaving two facing blocks on one mid-gap
-      line, where they overlapped; ignoring a block just off the port line
-      left the stub inside its halo, with no way out; cutting the stub
-      toward a block beside it gained no clearance and left an end too
-      short to read as perpendicular.
+      stub would pass closer than STUB_KEEP to (measured as its halo is,
+      over the whole stub, so a thin block across the port line is never
+      jumped): the stub stops STUB_KEEP short of it, or halfway when the
+      gap is narrower than that - but to an end of MIN_END_SEGMENT or less
+      only when the full stub passes closer than the last search pad
+      (SEARCH_PADS[-1]), where no search could leave it. Halving toward
+      every nearby block put the stubs of unrelated wires leaving two
+      facing blocks on one mid-gap line, where they overlapped; ignoring a
+      block just off the port line left the stub inside its halo, with no
+      way out; a 3px end next to a block the 3px search could pass fails
+      PERPENDICULAR for nothing.
     """
     dx, dy = SIDE_DELTA[side]
     x1, y1, x2, y2 = rect
     face = (x2 if dx > 0 else x1) if dx else (y2 if dy > 0 else y1)
     sign = dx or dy
     across = pt[1] if dx else pt[0]
-    full = (face + sign * CLEARANCE, pt[1]) if dx else (pt[0], face + sign * CLEARANCE)
     partner = tuple(partner) if partner is not None else None
     facing = (partner_side is not None
               and SIDE_DELTA[partner_side] == (-dx, -dy))
-
-    def gap_to(r, p):
-        # Distance from point p to block r, as its halo measures it.
-        return max(r[0] - p[0], p[0] - r[2], r[1] - p[1], p[1] - r[3])
 
     length = CLEARANCE
     for r in blocks:
@@ -282,14 +277,15 @@ def _stub_point(pt, side, rect, blocks=(), partner=None, partner_side=None):
             if (covers or (facing and roomy)) and ahead < 2 * CLEARANCE - EPS:
                 length = min(length, ahead / 2)
             continue
-        off = gap_to(r, full)
-        if off >= STUB_KEEP - EPS:
+        # How close the full stub passes to the block, measured the way its
+        # halo is (inflate): the larger of the gap along the stub (from its
+        # tip to the near face) and the gap across it.
+        lo, hi = (ry1, ry2) if dx else (rx1, rx2)
+        off = max(ahead - CLEARANCE, lo - across, across - hi)
+        if off >= STUB_KEEP + EPS:
             continue
         cut = max(ahead / 2, ahead - STUB_KEEP)
-        at = (face + sign * cut, pt[1]) if dx else (pt[0], face + sign * cut)
-        if gap_to(r, at) <= off + EPS:
-            continue    # beside the stub: shortening gains no clearance
-        if cut <= MIN_END_SEGMENT + EPS and off > SEARCH_PADS[-1] + EPS:
+        if cut <= MIN_END_SEGMENT + EPS and off >= SEARCH_PADS[-1] - EPS:
             continue    # the last search can still leave the full stub
         length = min(length, cut)
     if dx:

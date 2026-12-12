@@ -2371,10 +2371,14 @@ def test_stub_length_rules() -> None:
       STUB_KEEP (7px) off, or halfway when the gap is narrower: a stub left
       inside its halo had no way out, and the wire fell back to the direct
       route through the block (opus_review2 tight/t277, r3/diag1).
-    * Not when the cut gains no clearance (the block is beside the stub),
-      nor to an end of 4px or less unless the full stub sits within 3px of
-      the block: the 3px search can still leave the full stub, and a short
-      end fails PERPENDICULAR (opus review 4)."""
+    * Never to an end of 4px or less unless the full stub passes closer
+      than 3px to the block: the 3px search can still leave the full stub, and a
+      short end fails PERPENDICULAR (opus review 4). A longer cut still
+      happens beside the block: it lets the wire turn in front of it
+      (opus review 5, pocket2).
+    * The distance is to the whole stub, not its tip: a thin block across
+      the port line has the tip beyond it, and judging by the tip drew the
+      stub straight through (opus review 5, thin_bar7)."""
     routing = _skill_module("routing")
     a = (0.0, 0.0, 100.0, 40.0)
     cases = [
@@ -2394,11 +2398,13 @@ def test_stub_length_rules() -> None:
         (10.0, (21.5, 60.0), None, 5.0),      # foreign, 1.5px off the line
         (10.0, (28.0, 60.0), None, 12.0),     # foreign, 8px off the line
         (6.0, (27.0, 60.0), None, 12.0),      # 7px off: already clear
-        (6.0, (26.0, 60.0), None, 12.0),      # 6px off: cut gains nothing
+        (6.0, (26.0, 60.0), None, 12.0),      # 6px off: 3px end not needed
         (8.0, (25.0, 60.0), None, 12.0),      # 5px off: same
+        (10.0, (26.0, 60.0), None, 5.0),      # 6px off: a 5px end is fine
         (10.0, (22.0, 60.0), None, 5.0),      # 2px off: cut gains 3px
         (8.0, (22.0, 60.0), None, 4.0),       # 2px off, short end allowed
         (8.0, (24.0, 60.0), None, 12.0),      # 4px off: 3px search leaves it
+        (6.0, (23.0, 60.0), None, 12.0),      # exactly 3px off: same
     ]
     for ahead, (y1, y2), partner_side, want in cases:
         other = (100.0 + ahead, y1, 200.0 + ahead, y2)
@@ -2408,6 +2414,13 @@ def test_stub_length_rules() -> None:
             FAILURES.append(
                 f"[stub-length] ahead={ahead} span={y1}..{y2} "
                 f"partner_side={partner_side}: stub at {got}, expected length {want}")
+    # A 4px-thick bar 2px ahead, across the port line: the full stub's tip
+    # lies 6px beyond it.
+    bar = (102.0, 0.0, 106.0, 40.0)
+    got = routing._stub_point((100.0, 20.0), "right", a, [a, bar])
+    if abs(got[0] - 101.0) > 1e-6:
+        FAILURES.append(f"[stub-length] thin bar 2px ahead: stub at {got}, "
+                        f"expected length 1")
     # The t277 layout end to end: B1's right face 15px from B2.
     with _tmpdir() as tmp:
         tmp = Path(tmp)
@@ -2662,8 +2675,9 @@ def test_validator_self_crossing() -> None:
     """SELF_CROSSING: a wire that crosses, touches or doubles back over itself,
     diagonal segments included.
 
-    A repeated waypoint and a sub-pixel jog are not collisions, and a closed
-    path or one with two subpaths is not one wire."""
+    A repeated waypoint and a sub-pixel jog are not collisions; a closed
+    outline, a path that lifts the pen to a new point, and a curve (which
+    the parser reduces to its chord) are not judged."""
     def svg_with(d: str) -> str:
         rect = ('  <rect id="{0}" x="{1}" y="100" width="80" height="40" '
                 'fill="#42A5F5" stroke="#0D47A1" data-role="block"/>\n')
@@ -2688,9 +2702,14 @@ def test_validator_self_crossing() -> None:
         "jog": (("M 100,120 L 200,120 L 200,200 L 200.3,200 L 200.3,240 "
                  "L 400,240 L 400,120 L 480,120"), False),
         "diagonal-x": ("M 100,120 L 300,220 L 300,140 L 200,240 L 480,120", True),
+        "diagonal-reversal": ("M 200,170 L 300,220 L 100,120 L 480,120", True),
+        "pen-down-again": (("M 100,120 L 300,120 M 300,120 L 300,200 L 200,200 "
+                            "L 200,60"), True),
         "closed": ("M 100,120 L 200,120 L 200,200 L 100,200 Z", False),
+        "closed-no-z": ("M 100,120 L 200,120 L 200,200 L 100,200 L 100,120", False),
         "two-subpaths": (("M 100,120 L 300,120 M 200,60 L 200,200 L 480,200 "
                           "L 480,120"), False),
+        "curve": ("M 100,120 L 300,120 L 300,200 C 400,200 400,40 200,60", False),
     }
     with _tmpdir() as tmp:
         for name, (d, want) in cases.items():
