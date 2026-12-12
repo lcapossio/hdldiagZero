@@ -119,6 +119,7 @@ before calling the renderer.
 | `PERPENDICULAR` | An arrow endpoint leaves/enters along the block edge.    |
 | `LOOP`       | A route detours even though a clear direct connection exists. |
 | `CANVAS_BOUNDS` | A block, label, or arrow extends past the canvas edge and is clipped. |
+| `SELF_CROSSING` | A wire crosses, touches or doubles back over its own path. |
 
 ## Fix recipes
 
@@ -196,8 +197,10 @@ is enough.
 
 ### PERPENDICULAR
 Usually explicit `route.points`: the router leaves and enters perpendicular,
-with end segments over 4px, wherever the blocks leave room. Two other
-sources print a warning on stderr, so check there before hunting the JSON:
+with end segments over 4px, wherever the blocks leave room. A straight
+wire between two blocks 4px apart or less fails too (with STUB): move them
+apart. Two other sources print a warning on stderr, so check there before
+hunting the JSON:
 
 - `warning: no room to bend for ...`: a block stands 8px or less in front of
   a port, so the wire has to bend within 4px of it. Usually two facing
@@ -224,6 +227,11 @@ the `from_side` / `to_side` hint instead; on a `net` member, neither applies -
 the router owns the trunk). If the detour exists to
 avoid a text label, prefer moving the label with `label.dx` / `label.dy`;
 block-to-block geometry should stay direct.
+
+### SELF_CROSSING
+With `route.points`, a waypoint turns the wire back across or along its
+own path: drop it. On a routed wire it is a router bug - report it with the
+spec; as a stopgap, move the blocks so the wire has a plainer path.
 
 ### CANVAS_BOUNDS
 Something is drawn outside the canvas and gets clipped. The renderer already
@@ -252,7 +260,8 @@ wires run in different channels.
 A wire passes within 6px of a block it does not connect to, where it is hard
 to tell from the block's border. The router keeps 12px and only comes closer
 for a wire with no channel that wide; stderr's `no clear channel` names every
-wire drawn closer than 12px to a foreign block, net members included. Widen
+routed wire drawn closer than 12px to a foreign block, net members included.
+Hand-routed, `direct` and fallback wires are only reported here. Widen
 `gutter_x` / `gutter_y`, or move the blocks so the wire has a channel. With
 hand-written `route.points`, move the waypoints off the block.
 

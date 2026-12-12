@@ -19,22 +19,31 @@
   hair, since the stubs sit on its edge), so wires leave and enter square.
   Where two wired blocks stand closer than two clearances, their halos
   shrink for that wire only, just enough to let its stubs out.
-- Where the block at a wire's other end stands squarely in front of a port,
-  closer than two clearances, the port's stub stops halfway across the gap
-  instead of 12px out. Two facing ports at different heights now bend once,
-  down the middle, rather than leaving a 3px end segment (PERPENDICULAR).
-  Any other block in front shortens the stub only when the full stub would
-  land within 3px of it, so unrelated wires leaving two facing blocks keep
-  their own lines. A gap of 8px or less has no room for an end segment over
-  4px; the render says so (stderr: `no room to bend`).
+- Where the block at a wire's other end stands closer than two clearances
+  ahead of a port - squarely in front of it, or wired on the face looking
+  back - the port's stub stops halfway across the gap instead of 12px out.
+  Two facing ports at different heights now bend once, down the middle,
+  rather than leaving a 3px end segment (PERPENDICULAR), and both ends
+  agree on the line, so the wire never has to cross its own first run to
+  reach the port. Any other block ahead, in front of the port or just off
+  its line, holds the stub 7px off it (halfway in a narrower gap), so the
+  wire can always leave the stub and unrelated wires leaving two facing
+  blocks keep separate lines. A block 8px or less in front of a port leaves
+  no room for an end segment over 4px; the render says so (stderr:
+  `no room to bend`).
+- A net member may leave its trunk anywhere past the first 4px, and starts
+  from the stub the trunk was actually drawn from. A 12px cut-off, and a
+  stub recomputed for each member's own target, made members go round and
+  cross their own trunk where a block stood close to the source port.
 - A wire with no channel that keeps the clearance is searched again at half
   the clearance, then at 3px (stderr: `no clear channel`) - never at zero,
   where a wire drawn in the seam between two blocks vanishes into both
   borders. The direct fallback, which ignores blocks and so could draw
   straight through one, is now only for a wire with no path around the
   blocks at all (stderr: `no path at all`). `no clear channel` names every
-  wire drawn closer than the clearance to a block it does not end on,
-  including a net member that rides a squeezed trunk.
+  routed wire drawn closer than the clearance to a block it does not end
+  on, including a net member that rides a squeezed trunk; hand-routed,
+  `direct` and fallback wires are left to the validator.
 
 ### Validation
 
@@ -43,10 +52,15 @@
   a wire connects come from the SVG's `data-from` / `data-to`.
 - `validation.md`: a CROSSING can also come from a spec's own `direct` or
   `route.points` wire, not only from the fallback.
+- New violation `SELF_CROSSING`: a wire that crosses, touches or doubles
+  back over its own path. No other rule compares a wire with itself, and a
+  net member is exempt from the others against its own trunk, so a member
+  looping across its trunk passed.
 - CROSSING takes a wire's blocks from `data-from` / `data-to` too. Judged by
   where the wire ends, a hand-routed wire straight through a block, into a
   port within 4px of that block's face, counted the block as its own and
-  went unreported.
+  went unreported. A name that matches no block, or a missing one, falls
+  back to where that end lies.
 - Legend swatches are recognised by an id starting with `legend`, in every
   rule. Several rules skipped any wire with `legend` anywhere in its id, so
   every wire of a block named, say, `legend_src` went unchecked.
@@ -58,10 +72,12 @@
   one of them can share a short run with a wire leaving its neighbour
   (OVERLAP). Across 257 stress specs, OVERLAP rose from 26 to 47 against
   1.3.0, while PERPENDICULAR fell from 154 to 0 and CROSSING from 15 to 2.
-  On 300 specs with blocks a few pixels apart, the endpoint halos and the
-  mid-gap stubs add to it: OVERLAP 35 to 42 against pricing crossings
-  alone, while blind fallbacks fell from 77 to 36 and PERPENDICULAR from
-  71 to 54.
+  On 300 specs with blocks a few pixels apart, measured against pricing
+  crossings alone, the endpoint halos and stub rules leave OVERLAP level
+  (35 to 34) but draw more wires closer than 15px (SPACING 417 to 436),
+  while blind fallbacks fell from 128 wires to 57 and PERPENDICULAR from 71
+  to 54. A gap under about 30px between facing blocks cannot hold two
+  wires 15px apart.
 
 ## 1.3.0
 

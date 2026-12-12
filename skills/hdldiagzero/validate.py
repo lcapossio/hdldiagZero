@@ -26,6 +26,8 @@ Checks:
                    collinear, facing each other, and have clear space.
  14. CANVAS_BOUNDS - a block, text label, or arrow extends past the SVG canvas
                    edge and is clipped by the viewBox.
+ 15. SELF_CROSSING - an arrow crosses, touches or doubles back over its own
+                   path.
 
 Warnings (reported, but never fail the run - these describe legal output that
 is probably not what was meant):
@@ -511,19 +513,89 @@ def check_floating_endpoints(blocks, arrows):
     return violations
 
 
+def wire_blocks(arrow, blocks):
+    """Ids of the blocks a wire connects, one per end.
+
+    The renderer names them in data-from / data-to; trust a name over
+    geometry, or a wire ending within EDGE_TOLERANCE of a foreign block
+    would count as attached to it and could run through it unreported. An
+    end with no name, or a name that matches no block (SVGs from elsewhere),
+    falls back to the blocks whose edge that end lies on.
+    """
+    ids = {b.id for b in blocks}
+    out = set()
+    for name, end in ((arrow.from_id, arrow.points[0]), (arrow.to_id, arrow.points[-1])):
+        if name in ids:
+            out.add(name)
+        else:
+            out.update(b.id for b in blocks if endpoint_on_rect(end, b.rect))
+    return out
+
+
+def check_self_crossings(arrows):
+    """Report a wire that crosses, touches or doubles back over itself.
+
+    Nothing else catches one: every other wire rule compares two different
+    arrows, and a net member is exempt from them against its own trunk. A
+    wire meeting its own path is never a better drawing - it could have
+    turned at the meeting point - so it is a router bug or a stray
+    waypoint, and it reads as a junction that is not there.
+    """
+    violations = []
+    for a in arrows:
+        if is_legend(a):
+            continue
+        # A repeated waypoint draws nothing; dropping it keeps the wire's
+        # real neighbours adjacent.
+        segs = [s for s in segments(a)
+                if abs(s[0][0] - s[1][0]) + abs(s[0][1] - s[1][1]) > 1e-6]
+        hit = None
+        for i, s1 in enumerate(segs):
+            for j in range(i + 1, len(segs)):
+                s2 = segs[j]
+                if j == i + 1:
+                    # Neighbours share a corner; they only collide by
+                    # reversing along one line.
+                    ov = collinear_overlap(s1, s2, min_len=0.5)
+                    if ov is not None:
+                        hit = ov[1]
+                elif all(is_axis(s) for s in (s1, s2)):
+                    hit = axis_meet(s1, s2)
+                else:
+                    hit = segments_cross(s1, s2)
+                if hit is not None:
+                    break
+            if hit is not None:
+                break
+        if hit is not None:
+            violations.append(
+                f"SELF_CROSSING: arrow '{a.id}' runs into its own path near "
+                f"({hit[0]:.0f},{hit[1]:.0f}): it crosses, touches or doubles "
+                f"back over itself. With `route.points`, drop the waypoint "
+                f"that turns back; otherwise report it as a router bug."
+            )
+    return violations
+
+
+def is_axis(seg):
+    return (abs(seg[0][0] - seg[1][0]) < 1e-6) or (abs(seg[0][1] - seg[1][1]) < 1e-6)
+
+
+def axis_meet(s1, s2, tol=1e-3):
+    """A point two axis-aligned segments share (ends included), or None."""
+    lo_x = max(min(s1[0][0], s1[1][0]), min(s2[0][0], s2[1][0]))
+    hi_x = min(max(s1[0][0], s1[1][0]), max(s2[0][0], s2[1][0]))
+    lo_y = max(min(s1[0][1], s1[1][1]), min(s2[0][1], s2[1][1]))
+    hi_y = min(max(s1[0][1], s1[1][1]), max(s2[0][1], s2[1][1]))
+    if lo_x <= hi_x + tol and lo_y <= hi_y + tol:
+        return ((lo_x + hi_x) / 2, (lo_y + hi_y) / 2)
+    return None
+
+
 def check_crossings(blocks, arrows):
     violations = []
     for a in arrows:
-        # The renderer names an edge's blocks; trust that over geometry, or a
-        # wire ending within EDGE_TOLERANCE of a foreign block would count as
-        # attached to it and could run straight through it unreported. SVGs
-        # from elsewhere fall back to endpoints on a block's edge.
-        connected = {a.from_id, a.to_id} - {""}
-        if not connected:
-            connected = {
-                b.id for b in blocks for ep in (a.points[0], a.points[-1])
-                if endpoint_on_rect(ep, b.rect)
-            }
+        connected = wire_blocks(a, blocks)
         for seg in segments(a):
             for b in blocks:
                 if b.id in connected:
@@ -1075,15 +1147,7 @@ def check_arrows_near_blocks(blocks, arrows):
     for a in arrows:
         if is_legend(a):
             continue
-        # The renderer names an edge's blocks; trust that over geometry, or
-        # a wire ending close to a foreign block would count as attached to
-        # it. SVGs from elsewhere fall back to endpoints on a block's edge.
-        connected = {a.from_id, a.to_id} - {""}
-        if not connected:
-            connected = {
-                b.id for b in blocks for ep in (a.points[0], a.points[-1])
-                if endpoint_on_rect(ep, b.rect)
-            }
+        connected = wire_blocks(a, blocks)
         for b in blocks:
             if b.id in connected:
                 continue
@@ -1184,6 +1248,7 @@ def main():
 
     violations = []
     violations += check_crossings(blocks, arrows)
+    violations += check_self_crossings(arrows)
     violations += check_spacing(arrows)
     violations += check_overlapping_segments(arrows)
     violations += check_stub_arrows(arrows, markers)
