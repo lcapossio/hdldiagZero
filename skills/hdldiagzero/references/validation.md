@@ -202,9 +202,9 @@ wire between two blocks 4px apart or less fails too (with STUB): move them
 apart. Two other sources print a warning on stderr, so check there before
 hunting the JSON:
 
-- `warning: no room to bend for ...`: a block stands 8px or less in front of
-  a port, so the wire has to bend within 4px of it. Usually two facing
-  blocks whose ports do not line up. Move the blocks apart, or line them up
+- `warning: no room to bend for ...`: a block stands so close to a port, in
+  front of it or just off its line, that the wire has to bend within 4px of
+  it. Usually two facing blocks whose ports do not line up. Move the blocks apart, or line them up
   so the ports meet straight on.
 - `warning: no path at all for ...`: the fallback the renderer draws for an
   edge the search could not place at all. Give it room, as for CROSSING.

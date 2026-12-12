@@ -973,11 +973,11 @@ def build_svg(spec, theme_name, quiet=False):
         print(
             "warning: no room to bend for "
             + ", ".join(no_bend_room)
-            + f" - a block stands {2 * MIN_END_SEGMENT:.0f}px or less in "
-            f"front of a port, so the wire bends within "
-            f"{MIN_END_SEGMENT:.0f}px of it and does not read as leaving "
-            "the block perpendicularly. Move the blocks apart, or line two "
-            "facing blocks up so their ports meet straight on.",
+            + " - a block stands so close to a port, in front of it or just "
+            f"off its line, that the wire bends within {MIN_END_SEGMENT:.0f}px "
+            "of the port and does not read as leaving the block "
+            "perpendicularly. Move the blocks apart, or line two facing "
+            "blocks up so their ports meet straight on.",
             file=sys.stderr,
         )
     if unroutable and not quiet:

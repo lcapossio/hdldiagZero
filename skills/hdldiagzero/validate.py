@@ -113,6 +113,9 @@ class Arrow:
     # data-net: members of one net share their trunk on purpose, so overlap,
     # spacing, crossing and shared-port checks do not apply between them.
     net: str = ""
+    # False for a path that closes (Z) or lifts the pen (a second M): not
+    # one wire, so it cannot cross "itself" (SELF_CROSSING).
+    single: bool = True
 
 
 def same_net(a, b):
@@ -400,11 +403,14 @@ def parse_svg(path):
             if len(pts) < 2:
                 continue
             aid = elem.get("id", f"path{len(arrows)}")
+            cmds = re.findall(r"[A-Za-z]", d)
             arrows.append(Arrow(
                 aid, pts, mid, sw,
                 from_id=elem.get("data-from", "") or "",
                 to_id=elem.get("data-to", "") or "",
                 net=elem.get("data-net", "") or "",
+                single=(sum(c in "Mm" for c in cmds) <= 1
+                        and not any(c in "Zz" for c in cmds)),
             ))
         elif tag == "line":
             try:
@@ -543,7 +549,7 @@ def check_self_crossings(arrows):
     """
     violations = []
     for a in arrows:
-        if is_legend(a):
+        if is_legend(a) or not a.single:
             continue
         # A repeated waypoint draws nothing; dropping it keeps the wire's
         # real neighbours adjacent.
@@ -562,7 +568,7 @@ def check_self_crossings(arrows):
                 elif all(is_axis(s) for s in (s1, s2)):
                     hit = axis_meet(s1, s2)
                 else:
-                    hit = segments_cross(s1, s2)
+                    hit = any_meet(s1, s2)
                 if hit is not None:
                     break
             if hit is not None:
@@ -579,6 +585,34 @@ def check_self_crossings(arrows):
 
 def is_axis(seg):
     return (abs(seg[0][0] - seg[1][0]) < 1e-6) or (abs(seg[0][1] - seg[1][1]) < 1e-6)
+
+
+def any_meet(s1, s2, tol=1e-6):
+    """A point two straight segments of any slope share (ends included), or
+    None. Collinear segments meet at the middle of their overlap."""
+    (ax, ay), (bx, by) = s1
+    (cx, cy), (dx, dy) = s2
+    rx, ry, sx, sy = bx - ax, by - ay, dx - cx, dy - cy
+    den = rx * sy - ry * sx
+    qx, qy = cx - ax, cy - ay
+    if abs(den) < tol:
+        if abs(qx * ry - qy * rx) > tol * max(1.0, abs(rx) + abs(ry)):
+            return None    # parallel, apart
+        rr = rx * rx + ry * ry
+        if rr < tol:
+            return None
+        t0 = (qx * rx + qy * ry) / rr
+        t1 = ((dx - ax) * rx + (dy - ay) * ry) / rr
+        lo, hi = max(0.0, min(t0, t1)), min(1.0, max(t0, t1))
+        if lo > hi + tol:
+            return None
+        t = (lo + hi) / 2
+        return (ax + t * rx, ay + t * ry)
+    t = (qx * sy - qy * sx) / den
+    u = (qx * ry - qy * rx) / den
+    if -tol <= t <= 1 + tol and -tol <= u <= 1 + tol:
+        return (ax + t * rx, ay + t * ry)
+    return None
 
 
 def axis_meet(s1, s2, tol=1e-3):

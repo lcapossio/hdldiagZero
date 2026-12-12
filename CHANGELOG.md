@@ -26,11 +26,15 @@
   rather than leaving a 3px end segment (PERPENDICULAR), and both ends
   agree on the line, so the wire never has to cross its own first run to
   reach the port. Any other block ahead, in front of the port or just off
-  its line, holds the stub 7px off it (halfway in a narrower gap), so the
-  wire can always leave the stub and unrelated wires leaving two facing
-  blocks keep separate lines. A block 8px or less in front of a port leaves
-  no room for an end segment over 4px; the render says so (stderr:
-  `no room to bend`).
+  its line, holds the stub 7px off it (halfway in a narrower gap), so
+  unrelated wires leaving two facing blocks keep separate lines and a block
+  just off the line no longer traps the stub. A block beside the stub does
+  not shorten it, since that gains no clearance, unless the full stub sits
+  within 3px of it. A block 6px or less in front of a port still leaves the
+  stub too close to it to be left, and the wire falls back (stderr:
+  `no path at all`). A block too close to bend more than 4px from the port
+  leaves an end segment too short to read as perpendicular; the render
+  says so (stderr: `no room to bend`).
 - A net member may leave its trunk anywhere past the first 4px, and starts
   from the stub the trunk was actually drawn from. A 12px cut-off, and a
   stub recomputed for each member's own target, made members go round and
@@ -55,7 +59,8 @@
 - New violation `SELF_CROSSING`: a wire that crosses, touches or doubles
   back over its own path. No other rule compares a wire with itself, and a
   net member is exempt from the others against its own trunk, so a member
-  looping across its trunk passed.
+  looping across its trunk passed. A closed path, or one with two
+  subpaths, is not one wire and is not checked.
 - CROSSING takes a wire's blocks from `data-from` / `data-to` too. Judged by
   where the wire ends, a hand-routed wire straight through a block, into a
   port within 4px of that block's face, counted the block as its own and

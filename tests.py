@@ -2370,7 +2370,11 @@ def test_stub_length_rules() -> None:
     * Any other block, in front or just off the port line, holds the stub
       STUB_KEEP (7px) off, or halfway when the gap is narrower: a stub left
       inside its halo had no way out, and the wire fell back to the direct
-      route through the block (opus_review2 tight/t277, r3/diag1)."""
+      route through the block (opus_review2 tight/t277, r3/diag1).
+    * Not when the cut gains no clearance (the block is beside the stub),
+      nor to an end of 4px or less unless the full stub sits within 3px of
+      the block: the 3px search can still leave the full stub, and a short
+      end fails PERPENDICULAR (opus review 4)."""
     routing = _skill_module("routing")
     a = (0.0, 0.0, 100.0, 40.0)
     cases = [
@@ -2389,6 +2393,12 @@ def test_stub_length_rules() -> None:
         (19.0, (0.0, 40.0), None, 12.0),      # full stub already 7px off
         (10.0, (21.5, 60.0), None, 5.0),      # foreign, 1.5px off the line
         (10.0, (28.0, 60.0), None, 12.0),     # foreign, 8px off the line
+        (6.0, (27.0, 60.0), None, 12.0),      # 7px off: already clear
+        (6.0, (26.0, 60.0), None, 12.0),      # 6px off: cut gains nothing
+        (8.0, (25.0, 60.0), None, 12.0),      # 5px off: same
+        (10.0, (22.0, 60.0), None, 5.0),      # 2px off: cut gains 3px
+        (8.0, (22.0, 60.0), None, 4.0),       # 2px off, short end allowed
+        (8.0, (24.0, 60.0), None, 12.0),      # 4px off: 3px search leaves it
     ]
     for ahead, (y1, y2), partner_side, want in cases:
         other = (100.0 + ahead, y1, 200.0 + ahead, y2)
@@ -2427,11 +2437,19 @@ def test_stub_length_rules() -> None:
 def test_stub_ignores_block_beside_port() -> None:
     """A block close to a port but not in front of it leaves the stub alone.
 
-    The wire runs from A's right face to B's right face. F stands
-    diagonally off A's port, well clear of the full stub (STUB_KEEP), and B
-    is not in front of it at all. Halving the stub toward any block whose
-    halo held it left a 3px end segment (PERPENDICULAR) on a wire with all
-    the room it needed."""
+    The wire runs from A's right face to B's right face; F stands
+    diagonally off A's port and B is not in front of it at all. With A 64px
+    tall, F is well clear of the full stub; at 66px the port drops and F
+    sits 7px off its line, 6px ahead. Halving the stub toward a block whose
+    halo held it, then cutting it toward a block beside it (which gains no
+    clearance), each left a 3px end segment (PERPENDICULAR) on a wire the
+    3px search could route from the full stub (opus review 4)."""
+    for a_h in (64, 66):
+        _stub_beside_case(a_h)
+
+
+def _stub_beside_case(a_h: int) -> None:
+    label = f"stub-beside-h{a_h}"
     with _tmpdir() as tmp:
         tmp = Path(tmp)
         spec = {
@@ -2439,7 +2457,7 @@ def test_stub_ignores_block_beside_port() -> None:
             "domains": {"d": {"color": "#42A5F5"}},
             "blocks": [
                 {"id": "a", "label": "A", "domain": "d", "row": 1, "col": 0,
-                 "w": 334, "h": 64},
+                 "w": 334, "h": a_h},
                 {"id": "f", "label": "F", "domain": "d", "row": 1.25, "col": 1},
                 {"id": "b", "label": "B", "domain": "d", "row": 0, "col": 0},
             ],
@@ -2449,17 +2467,17 @@ def test_stub_ignores_block_beside_port() -> None:
                 {"from": "f", "to": "b", "kind": "generic", "width": 1},
             ],
         }
-        svg, _ = _render_spec(tmp, "beside", spec, "stub-beside-render")
+        svg, _ = _render_spec(tmp, "beside", spec, f"{label}-render")
         if svg is None:
             return
         pts = _edge_paths(svg).get("edge_a_to_b")
         first = abs(pts[1][0] - pts[0][0]) + abs(pts[1][1] - pts[0][1]) if pts else 0
         if first < 12.0 - 0.01:
-            FAILURES.append(f"[stub-beside] first segment cut to {first:.1f}px: {pts}")
+            FAILURES.append(f"[{label}] first segment cut to {first:.1f}px: {pts}")
         out = run([PY, VALIDATE, str(tmp / "beside.svg")], expect_rc=0,
-                  label="stub-beside-validate")
+                  label=f"{label}-validate")
         if "PERPENDICULAR" in out.stdout:
-            FAILURES.append(f"[stub-beside] {out.stdout.strip()!r}")
+            FAILURES.append(f"[{label}] {out.stdout.strip()!r}")
 
 
 def test_validator_trusts_renderer_names() -> None:
@@ -2547,47 +2565,68 @@ def test_unrelated_stubs_keep_their_own_lines() -> None:
             FAILURES.append(f"[own-lines] {out.stdout.strip()!r}")
 
 
+def _self_crossing_case(name: str, spec: dict, label: str):
+    """Render *spec*, validate it, and record a failure on SELF_CROSSING.
+
+    Returns the rendered SVG text, or None when the render failed."""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        svg, _ = _render_spec(tmp, name, spec, f"{label}-render")
+        if svg is None:
+            return None
+        out = subprocess.run([PY, VALIDATE, str(tmp / f"{name}.svg")],
+                             capture_output=True, text=True, cwd=ROOT, check=False)
+        if "SELF_CROSSING" in out.stdout:
+            FAILURES.append(f"[{label}] {out.stdout.strip()!r}")
+        return svg
+
+
+def _fuzz_block(bid, row, col, w=None, h=None):
+    block = {"id": bid, "label": bid.upper(), "domain": "d", "row": row, "col": col}
+    if w is not None:
+        block["w"] = w
+    if h is not None:
+        block["h"] = h
+    return block
+
+
 def test_net_member_never_crosses_its_trunk() -> None:
     """A net member leaves its trunk where it should, not round a loop.
 
-    P stands just off A's port line, so the trunk to Q runs a few px past
-    P's corner and the member to P has to leave the trunk inside the first
-    12px. Branch starts that close to the source were banned, so the member
-    went round and crossed its own trunk (net10); and a member that
-    recomputed the trunk's source stub for its own target cut its halos to
-    a stub the trunk did not use and hairpinned (netcov16). Validate passed
-    both until SELF_CROSSING."""
-    def spec(a_w, a_h, p_row):
-        return {
-            "legend": False,
-            "domains": {"d": {"color": "#42A5F5"}},
-            "blocks": [
-                {"id": "a", "label": "A", "domain": "d", "row": 0, "col": 0,
-                 "w": a_w, "h": a_h},
-                {"id": "p", "label": "P", "domain": "d", "row": p_row, "col": 1},
-                {"id": "q", "label": "Q", "domain": "d", "row": 2, "col": 2},
-            ],
-            "edges": [
-                {"from": "a", "to": "p", "kind": "generic", "width": 8,
-                 "from_side": "right", "to_side": "left", "net": "n"},
-                {"from": "a", "to": "q", "kind": "generic", "width": 8,
-                 "from_side": "right", "net": "n"},
-            ],
-        }
-    cases = {"net10": spec(330, 150, 0.5), "netcov16": spec(324, 150, 0.25)}
-    for name, body in cases.items():
-        with _tmpdir() as tmp:
-            tmp = Path(tmp)
-            svg, _ = _render_spec(tmp, name, body, f"net-trunk-{name}-render")
-            if svg is None:
-                continue
-            pts = _edge_paths(svg).get("edge_a_to_p")
-            if not pts or len(pts) != 4:
-                FAILURES.append(f"[net-trunk-{name}] expected one bend to P: {pts}")
-            out = subprocess.run([PY, VALIDATE, str(tmp / f"{name}.svg")],
-                                 capture_output=True, text=True, cwd=ROOT, check=False)
-            if "SELF_CROSSING" in out.stdout or "PERPENDICULAR" in out.stdout:
-                FAILURES.append(f"[net-trunk-{name}] {out.stdout.strip()!r}")
+    Each case fails (SELF_CROSSING) with only its own fix reverted:
+
+    * cut-off: B2 stands close to B1's port, so the member to B0 can only
+      leave the trunk a few px out. Branch starts within the first 12px
+      were banned, so the member went round and crossed its own trunk.
+    * trunk-stub: a member recomputed the trunk's source stub for its own
+      target, cut its own-block halos to a stub the trunk did not use, and
+      hairpinned back across the trunk.
+
+    Validate passed both until SELF_CROSSING; the specs came from fuzzing
+    (opus review 4, f7_0733 and f7_1197)."""
+    def net_edge(src, dst, **sides):
+        return {"from": src, "to": dst, "kind": "generic", "width": 8, "net": "n",
+                **sides}
+    cases = {
+        "cut-off": {
+            "legend": False, "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [_fuzz_block("b0", 0.75, 0.75, 150, 150),
+                       _fuzz_block("b1", 0.0, 2.0, 324, 120),
+                       _fuzz_block("b2", 0.5, 1.5, 150)],
+            "edges": [net_edge("b1", "b2"), net_edge("b1", "b0", to_side="right")],
+        },
+        "trunk-stub": {
+            "legend": False, "domains": {"d": {"color": "#42A5F5"}},
+            "blocks": [_fuzz_block("b0", 2.0, 0.25, 336, 90),
+                       _fuzz_block("b1", 1.25, 0.5),
+                       _fuzz_block("b2", 2.25, 1.25, 332, 34),
+                       _fuzz_block("b3", 1.0, 0.0, 150)],
+            "edges": [net_edge("b3", "b2"), net_edge("b3", "b1"),
+                      net_edge("b3", "b0", to_side="left")],
+        },
+    }
+    for name, spec in cases.items():
+        _self_crossing_case(name, spec, f"net-trunk-{name}")
 
 
 def test_facing_stubs_agree() -> None:
@@ -2595,27 +2634,36 @@ def test_facing_stubs_agree() -> None:
 
     B2's right face and B0's left face are 20px apart. B0 covers B2's port,
     so that stub halved; B2 ends just above B0's port, so that stub stayed
-    12px and landed beyond the first. Every path into B0 then crossed the
-    wire's own first run (opus_review2 tight/t128)."""
-    routing = _skill_module("routing")
-    b2 = (66.0, 300.0, 186.0, 400.0)
-    b0 = (206.0, 370.0, 426.0, 480.0)
-    lattice = routing.Lattice([b2, b0], (0.0, 0.0, 600.0, 600.0))
-    req = {
-        "from_pt": (186.0, 378.5), "to_pt": (206.0, 422.5),
-        "from_side": "right", "to_side": "left",
-        "from_rect": b2, "to_rect": b0, "from_idx": 0, "to_idx": 1, "net": None,
+    12px and landed beyond the first, and the wire into B0 crossed its own
+    first run (opus_review2 tight/t128). The other wires matter: without
+    them the reversal simplifies away and the bug does not show."""
+    def edge(src, dst, width=1, **sides):
+        return {"from": src, "to": dst, "kind": "generic", "width": width, **sides}
+    spec = {
+        "legend": False, "domains": {"d": {"color": "#42A5F5"}},
+        "blocks": [_fuzz_block("b0", 2.0, 0.5, 330, 100),
+                   _fuzz_block("b1", 1.0, 1.25, 334, 120),
+                   _fuzz_block("b2", 2.0, 0.0, 150, 30)],
+        "edges": [edge("b2", "b1", from_side="top"), edge("b1", "b2", 8),
+                  edge("b1", "b0", from_side="right", to_side="left"),
+                  edge("b1", "b0", from_side="left"), edge("b2", "b0", 8),
+                  edge("b1", "b2"), edge("b1", "b0", from_side="top")],
     }
-    found, _, _ = routing.route_all_edges(lattice, [req])
-    want = [(186.0, 378.5), (196.0, 378.5), (196.0, 422.5), (206.0, 422.5)]
-    if found[0] != want:
-        FAILURES.append(f"[facing-stubs] expected {want}, got {found[0]}")
+    svg = _self_crossing_case("t128", spec, "facing-stubs")
+    if svg is None:
+        return
+    pts = _edge_paths(svg).get("edge_b2_to_b0")
+    if not pts or len(pts) != 4 or abs(pts[1][0] - pts[2][0]) > 1e-6 \
+            or abs(pts[1][0] - 196.0) > 1e-6:
+        FAILURES.append(f"[facing-stubs] expected one bend at x=196: {pts}")
 
 
 def test_validator_self_crossing() -> None:
-    """SELF_CROSSING: a wire that crosses, touches or doubles back over itself.
+    """SELF_CROSSING: a wire that crosses, touches or doubles back over itself,
+    diagonal segments included.
 
-    A repeated waypoint and a sub-pixel jog are not collisions."""
+    A repeated waypoint and a sub-pixel jog are not collisions, and a closed
+    path or one with two subpaths is not one wire."""
     def svg_with(d: str) -> str:
         rect = ('  <rect id="{0}" x="{1}" y="100" width="80" height="40" '
                 'fill="#42A5F5" stroke="#0D47A1" data-role="block"/>\n')
@@ -2639,6 +2687,10 @@ def test_validator_self_crossing() -> None:
                             "L 400,120 L 480,120"), False),
         "jog": (("M 100,120 L 200,120 L 200,200 L 200.3,200 L 200.3,240 "
                  "L 400,240 L 400,120 L 480,120"), False),
+        "diagonal-x": ("M 100,120 L 300,220 L 300,140 L 200,240 L 480,120", True),
+        "closed": ("M 100,120 L 200,120 L 200,200 L 100,200 Z", False),
+        "two-subpaths": (("M 100,120 L 300,120 M 200,60 L 200,200 L 480,200 "
+                          "L 480,120"), False),
     }
     with _tmpdir() as tmp:
         for name, (d, want) in cases.items():
