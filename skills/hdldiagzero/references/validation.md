@@ -45,6 +45,10 @@ before calling the renderer.
   the same `(row, col)`.
 - Every block label row must fit inside the block at the size it will be
   drawn. Split long text with `lines`, shorten it, or widen the block.
+- Every block label row must keep 2px from the block's own domain bars. A
+  left/right bar costs a label at the width limit nothing extra in practice,
+  but a crossing with `cdc_side` `top` / `bottom` puts a bar above and below
+  the text: a short block needs more `h`, or a left/right `cdc_side`.
 - `label` and `sublabel` are strings if present. `lines`, when present, is a
   non-empty list of strings and becomes the complete rendered block text;
   `label` / `sublabel` are ignored.
@@ -120,6 +124,8 @@ before calling the renderer.
 | `LOOP`       | A route detours even though a clear direct connection exists. |
 | `CANVAS_BOUNDS` | A block, label, or arrow extends past the canvas edge and is clipped. |
 | `SELF_CROSSING` | A wire crosses, touches or doubles back over its own path. |
+| `ACCENT_TEXT` | A block's label touches its own domain bar.               |
+| `ACCENT_SIZE` | A domain bar has no width or height, so it draws nothing.   |
 
 ## Fix recipes
 
@@ -232,6 +238,12 @@ block-to-block geometry should stay direct.
 With `route.points`, a waypoint turns the wire back across or along its
 own path: drop it. On a routed wire it is a router bug - report it with the
 spec; as a stopgap, move the blocks so the wire has a plainer path.
+
+### ACCENT_TEXT / ACCENT_SIZE
+`validate_spec.py` already keeps labels clear of the bars, so from a spec
+that passed it these mean the SVG was edited by hand, or the renderer and
+the spec validator disagree on the geometry - report it with the spec. Make
+the block taller or wider, or shorten the label.
 
 ### CANVAS_BOUNDS
 Something is drawn outside the canvas and gets clipped. The renderer already

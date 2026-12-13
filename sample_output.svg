@@ -4,8 +4,8 @@
   <defs>
     <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
     <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
-    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
-    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.6 L0.6,5.4 L7.4,3 z" fill="#ffffff" stroke="#1e293b" stroke-width="0.8"/></marker>
+    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M1,0.8 L7.4,3 L1,5.2" fill="none" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.8 L0.6,5.2 L7.6,3 z" fill="#ffffff" stroke="#1e293b" stroke-width="0.8" stroke-linejoin="round"/></marker>
     <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
     <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
     <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
@@ -16,27 +16,27 @@
   <text data-role="block-label" data-owner="phy" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Video Source</text>
   <text data-role="block-label" data-owner="phy" x="146" y="125" text-anchor="middle" font-size="15" fill="#334155">[16 lanes x 16b]</text>
   <rect id="pix_packer" x="376" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="378" y="78" width="4" height="66" rx="2" fill="#cf4900" data-role="accent" data-owner="pix_packer" data-side="left"/>
-  <rect x="590" y="78" width="4" height="66" rx="2" fill="#0D47A1" data-role="accent" data-owner="pix_packer" data-side="right"/>
+  <rect x="378" y="78" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="pix_packer" data-side="left"/>
+  <rect x="590" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="pix_packer" data-side="right"/>
   <text data-role="block-label" data-owner="pix_packer" x="486" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">pix_packer</text>
   <text data-role="block-label" data-owner="pix_packer" x="486" y="125" text-anchor="middle" font-size="15" fill="#334155">video / axi CDC</text>
   <rect id="rx_dma" x="716" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="718" y="78" width="4" height="66" rx="2" fill="#0D47A1" data-role="accent" data-owner="rx_dma" data-side="left"/>
+  <rect x="718" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="rx_dma" data-side="left"/>
   <text data-role="block-label" data-owner="rx_dma" x="826" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">RX DMA</text>
   <rect id="tx_dma" x="716" y="226" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="718" y="238" width="4" height="66" rx="2" fill="#0D47A1" data-role="accent" data-owner="tx_dma" data-side="left"/>
+  <rect x="718" y="238" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="tx_dma" data-side="left"/>
   <text data-role="block-label" data-owner="tx_dma" x="826" y="276" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">TX DMA</text>
   <rect id="video_out" x="376" y="226" width="220" height="90" fill="#ffffff" stroke="#475569" stroke-width="1.2" rx="8" stroke-dasharray="7,4" data-role="block"/>
   <text data-role="block-label" data-owner="video_out" x="486" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Video Output</text>
   <text data-role="block-label" data-owner="video_out" x="486" y="285" text-anchor="middle" font-size="15" fill="#334155">display sink</text>
   <rect id="interconnect" x="1056" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1058" y="78" width="4" height="66" rx="2" fill="#0D47A1" data-role="accent" data-owner="interconnect" data-side="left"/>
+  <rect x="1058" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="interconnect" data-side="left"/>
   <text data-role="block-label" data-owner="interconnect" x="1166" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">AXI Interconnect</text>
   <rect id="cpu" x="1396" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1398" y="78" width="4" height="66" rx="2" fill="#0D47A1" data-role="accent" data-owner="cpu" data-side="left"/>
+  <rect x="1398" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="cpu" data-side="left"/>
   <text data-role="block-label" data-owner="cpu" x="1506" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">SoftCore MCU</text>
   <rect id="ddr_ctrl" x="1396" y="226" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1398" y="238" width="4" height="66" rx="2" fill="#1B5E20" data-role="accent" data-owner="ddr_ctrl" data-side="left"/>
+  <rect x="1398" y="238" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="ddr_ctrl" data-side="left"/>
   <text data-role="block-label" data-owner="ddr_ctrl" x="1506" y="276" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">DDR Ctrl</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
     <rect width="1924" height="352" fill="#ffffff"/>
@@ -65,13 +65,13 @@
   <rect id="legend_card" x="1668" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend"/>
   <text x="1788" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Clock domains</text>
   <rect x="1682" y="86" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
-  <rect x="1684" y="89" width="4" height="8" rx="1" fill="#0D47A1"/>
+  <rect x="1684" y="89" width="4" height="8" rx="1" fill="#0b77cf" data-role="legend-accent" data-owner="axi  100 MHz"/>
   <text x="1714" y="98" font-size="13" fill="#0f172a">axi  100 MHz</text>
   <rect x="1682" y="108" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
-  <rect x="1684" y="111" width="4" height="8" rx="1" fill="#cf4900"/>
+  <rect x="1684" y="111" width="4" height="8" rx="1" fill="#aa6500" data-role="legend-accent" data-owner="video  148 MHz"/>
   <text x="1714" y="120" font-size="13" fill="#0f172a">video  148 MHz</text>
   <rect x="1682" y="130" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
-  <rect x="1684" y="133" width="4" height="8" rx="1" fill="#1B5E20"/>
+  <rect x="1684" y="133" width="4" height="8" rx="1" fill="#3b843e" data-role="legend-accent" data-owner="ddr  333 MHz"/>
   <text x="1714" y="142" font-size="13" fill="#0f172a">ddr  333 MHz</text>
   <text x="1788" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Connection styles</text>
   <path id="legend-arrow-generic" d="M 1682,189.0 L 1724,189.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)"/>

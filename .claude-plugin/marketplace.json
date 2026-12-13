@@ -10,7 +10,7 @@
     {
       "name": "hdldiagzero",
       "displayName": "hdldiagZero",
-      "description": "Generate clean SVG block diagrams of HDL/RTL/SoC designs. Color-codes by clock domain, distinguishes AXI-MM/Lite/Stream, draws CDC blocks with split fill, omits clock/reset/JTAG/debug clutter, and validates output geometry.",
+      "description": "Generate clean SVG block diagrams of HDL/RTL/SoC designs. Marks each block's clock domain with a colour bar, distinguishes AXI-MM/Lite/Stream and TileLink, gives CDC blocks a bar per clock, omits clock/reset/JTAG/debug clutter, and validates output geometry.",
       "author": { "name": "Leonardo Capossio" },
       "category": "fpga",
       "source": {

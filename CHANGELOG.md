@@ -18,27 +18,46 @@ reader had two colour keys to decode and every block was drawn equally loud.
   External blocks are cards with a dashed edge, plus the domain bar when
   clocked.
 - Wires are neutral ink. Buses (`axi-mm`, `axi-stream`, `tilelink`,
-  `axi-lite`) are heavy, and AXI-Lite has an open arrowhead. Sideband wires
-  are soft ink: `cdc` dashed, `control` dotted (it was dashed, and only hue
-  told it apart from `cdc`), `generic` thin. Wire labels, which name the
-  protocol, are soft ink. Stroke widths and marker sizes are unchanged, so
-  the validator's stub rule reads every diagram as before.
+  `axi-lite`) are heavy and told apart by the head, since an explicit
+  `label` drops the protocol prefix: AXI-Lite has an open triangle and
+  AXI-Stream an open chevron. TileLink keeps AXI-MM's filled head, and a
+  TileLink edge given only a width is now labelled `TL 32b` rather than
+  `32b`. Sideband wires are soft ink: `cdc` dashed, `control` dotted (it was
+  dashed, and only hue told it apart from `cdc`), `generic` thin. Wire labels
+  are soft ink. Stroke widths and marker sizes are unchanged, so the
+  validator's stub rule reads every diagram as before.
 - Lanes and bands keep their tint, with a solid hairline edge in place of the
   dashed one. The header takes the domain accent, checked against the tint it
   sits on. The legend uses a miniature card and bar as each domain's swatch.
-- Every colour pair clears WCAG AA in both themes: 4.5:1 for text, 3:1 for
-  lines and card edges. The old light card edge was effectively invisible;
-  the dark canvas moves from pure black to #0b1120. Domain accents come from
-  the spec: the light theme uses `border` (the dark 900 shade) and the dark
-  theme uses `color` (the light 400 shade). Each is darkened or lightened just
-  enough to reach 4.5:1 against the card, so any palette reads, even Material
-  yellow (1.2:1 on white). A `color` with no `border` no longer picks up the
-  theme's grey border. `tests.py` measures all of this on rendered output.
+- WCAG AA in both themes: every text, domain bar, legend swatch and region
+  header clears 4.5:1, and wires and block edges 3:1. Region and legend-card
+  outlines are deliberately faint hairlines and are not held to 3:1. The old
+  light card edge was effectively invisible; the dark canvas moves from pure
+  black to #0b1120. A domain's accent takes its hue from `color` (or from
+  `border` when that is all it has) in both themes, so an `auto` diagram
+  keeps each domain's hue when the OS theme changes. Only the lightness moves,
+  just enough to reach 4.5:1 against the card, so any palette reads: Material
+  yellow (1.2:1 on white) and pale role tints come out as clear hues, not
+  grey. A domain given only a `border` tints its lane in that hue too. Region
+  headers are checked against their tint and against any band beneath it.
+  `tests.py` reads text, bars, swatches and headers from rendered output.
+- Domain bars stay clear of labels: `validate_spec.py` rejects a label that
+  would come within 2px of its block's own bar (a short block with
+  `cdc_side` top/bottom is the usual case), and `validate.py` reports
+  `ACCENT_TEXT` for a label touching its bar and `ACCENT_SIZE` for a bar with
+  no size. On a small block the bar keeps half the edge's length instead of
+  going negative.
+- Colour maths reads `#RGB` as well as `#RRGGBB`; under `--skip-spec-check`
+  any other colour form is measured as neutral grey rather than stopping
+  the render.
 
 Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
-rendered in both themes, block rectangles, wire paths, canvas sizes and text
-positions are byte-identical to 1.3.1. The one text change is lane and group
-headers, from weight 700 to 600. Every tracked sample is re-rendered.
+rendered in both themes, block rectangles, wire paths and canvas sizes are
+byte-identical to 1.3.1, and so are text positions except on TileLink edges
+given only a width, whose label gains `TL`. Text style changes: lane, band
+and group headers go from weight 700 to 600 and lane and band headers gain
+letter-spacing 0.4; sublabels are no longer italic and detail lines no longer
+drawn at 0.85 opacity. Every tracked sample is re-rendered.
 
 ## 1.3.1
 

@@ -4,8 +4,8 @@
   <defs>
     <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#cbd5e1"/></marker>
     <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#94a3b8"/></marker>
-    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#cbd5e1"/></marker>
-    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.6 L0.6,5.4 L7.4,3 z" fill="#111827" stroke="#cbd5e1" stroke-width="0.8"/></marker>
+    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M1,0.8 L7.4,3 L1,5.2" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.8 L0.6,5.2 L7.6,3 z" fill="#0b1120" stroke="#cbd5e1" stroke-width="0.8" stroke-linejoin="round"/></marker>
     <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#cbd5e1"/></marker>
     <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#94a3b8"/></marker>
     <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#94a3b8"/></marker>
@@ -20,38 +20,38 @@
   <text data-role="block-label" data-owner="host" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">Host (PCIe)</text>
   <text data-role="block-label" data-owner="host" x="146" y="125" text-anchor="middle" font-size="15" fill="#94a3b8">PCIe Gen3 x4</text>
   <rect id="csr_regs" x="396" y="66" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="398" y="78" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="csr_regs" data-side="left"/>
+  <rect x="398" y="78" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="csr_regs" data-side="left"/>
   <text data-role="block-label" data-owner="csr_regs" x="506" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">CSR Regs</text>
   <rect id="mdio_master" x="756" y="66" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="758" y="78" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="mdio_master" data-side="left"/>
+  <rect x="758" y="78" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="mdio_master" data-side="left"/>
   <text data-role="block-label" data-owner="mdio_master" x="866" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">MDIO Master</text>
   <rect id="gmii_phy" x="1476" y="66" width="220" height="90" fill="#111827" stroke="#94a3b8" stroke-width="1.2" rx="8" stroke-dasharray="7,4" data-role="block"/>
   <text data-role="block-label" data-owner="gmii_phy" x="1586" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">GbE PHY</text>
   <text data-role="block-label" data-owner="gmii_phy" x="1586" y="125" text-anchor="middle" font-size="15" fill="#94a3b8">RGMII + MDIO</text>
   <rect id="tx_desc" x="396" y="226" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="398" y="238" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="tx_desc" data-side="left"/>
+  <rect x="398" y="238" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="tx_desc" data-side="left"/>
   <text data-role="block-label" data-owner="tx_desc" x="506" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">TX Descriptor</text>
   <text data-role="block-label" data-owner="tx_desc" x="506" y="285" text-anchor="middle" font-size="15" fill="#94a3b8">shared DMA AXI bus</text>
   <rect id="tx_fifo" x="756" y="226" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="758" y="238" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="tx_fifo" data-side="left"/>
-  <rect x="970" y="238" width="4" height="66" rx="2" fill="#FFA726" data-role="accent" data-owner="tx_fifo" data-side="right"/>
+  <rect x="758" y="238" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="tx_fifo" data-side="left"/>
+  <rect x="970" y="238" width="4" height="66" rx="2" fill="#ffa726" data-role="accent" data-owner="tx_fifo" data-side="right"/>
   <text data-role="block-label" data-owner="tx_fifo" x="866" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">TX FIFO</text>
   <text data-role="block-label" data-owner="tx_fifo" x="866" y="285" text-anchor="middle" font-size="15" fill="#94a3b8">sys / gmii CDC</text>
   <rect id="tx_mac" x="1116" y="226" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1118" y="238" width="4" height="66" rx="2" fill="#FFA726" data-role="accent" data-owner="tx_mac" data-side="left"/>
+  <rect x="1118" y="238" width="4" height="66" rx="2" fill="#ffa726" data-role="accent" data-owner="tx_mac" data-side="left"/>
   <text data-role="block-label" data-owner="tx_mac" x="1226" y="269" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">TX MAC</text>
   <text data-role="block-label" data-owner="tx_mac" x="1226" y="285" text-anchor="middle" font-size="15" fill="#94a3b8">framer + CRC</text>
   <rect id="rx_desc" x="396" y="386" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="398" y="398" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="rx_desc" data-side="left"/>
+  <rect x="398" y="398" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="rx_desc" data-side="left"/>
   <text data-role="block-label" data-owner="rx_desc" x="506" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">RX Descriptor</text>
   <text data-role="block-label" data-owner="rx_desc" x="506" y="445" text-anchor="middle" font-size="15" fill="#94a3b8">ring + DMA</text>
   <rect id="rx_fifo" x="756" y="386" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="970" y="398" width="4" height="66" rx="2" fill="#FFA726" data-role="accent" data-owner="rx_fifo" data-side="right"/>
-  <rect x="758" y="398" width="4" height="66" rx="2" fill="#66BB6A" data-role="accent" data-owner="rx_fifo" data-side="left"/>
+  <rect x="970" y="398" width="4" height="66" rx="2" fill="#ffa726" data-role="accent" data-owner="rx_fifo" data-side="right"/>
+  <rect x="758" y="398" width="4" height="66" rx="2" fill="#66bb6a" data-role="accent" data-owner="rx_fifo" data-side="left"/>
   <text data-role="block-label" data-owner="rx_fifo" x="866" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">RX FIFO</text>
   <text data-role="block-label" data-owner="rx_fifo" x="866" y="445" text-anchor="middle" font-size="15" fill="#94a3b8">gmii / sys CDC</text>
   <rect id="rx_mac" x="1116" y="386" width="220" height="90" fill="#111827" stroke="#64748b" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1118" y="398" width="4" height="66" rx="2" fill="#FFA726" data-role="accent" data-owner="rx_mac" data-side="left"/>
+  <rect x="1118" y="398" width="4" height="66" rx="2" fill="#ffa726" data-role="accent" data-owner="rx_mac" data-side="left"/>
   <text data-role="block-label" data-owner="rx_mac" x="1226" y="429" text-anchor="middle" font-size="18" font-weight="600" fill="#e5e7eb">RX MAC</text>
   <text data-role="block-label" data-owner="rx_mac" x="1226" y="445" text-anchor="middle" font-size="15" fill="#94a3b8">parser + CRC chk</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
@@ -90,10 +90,10 @@
   <rect id="legend_card" x="1748" y="46" width="240" height="212" fill="#111827" stroke="#334155" stroke-width="1" rx="6" data-role="legend"/>
   <text x="1868" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#e5e7eb" letter-spacing="0.4">Clock domains</text>
   <rect x="1762" y="86" width="22" height="14" fill="#111827" stroke="#64748b" stroke-width="1" rx="3"/>
-  <rect x="1764" y="89" width="4" height="8" rx="1" fill="#66BB6A"/>
+  <rect x="1764" y="89" width="4" height="8" rx="1" fill="#66bb6a" data-role="legend-accent" data-owner="sys  200 MHz"/>
   <text x="1794" y="98" font-size="13" fill="#e5e7eb">sys  200 MHz</text>
   <rect x="1762" y="108" width="22" height="14" fill="#111827" stroke="#64748b" stroke-width="1" rx="3"/>
-  <rect x="1764" y="111" width="4" height="8" rx="1" fill="#FFA726"/>
+  <rect x="1764" y="111" width="4" height="8" rx="1" fill="#ffa726" data-role="legend-accent" data-owner="gmii  125 MHz"/>
   <text x="1794" y="120" font-size="13" fill="#e5e7eb">gmii  125 MHz</text>
   <text x="1868" y="148" text-anchor="middle" font-size="13" font-weight="700" fill="#e5e7eb" letter-spacing="0.4">Connection styles</text>
   <path id="legend-arrow-axi-lite" d="M 1762,167.0 L 1804,167.0" stroke="#cbd5e1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)"/>

@@ -65,6 +65,7 @@ from geometry import (
     segments_cross,
     text_width,
 )
+from gridmodel import ACCENT_LABEL_GAP
 
 MIN_SPACING = 15.0       # px - parallel arrows closer than this are unreadable
 MIN_OVERLAP = 8.0        # px - ignore only tiny endpoint/rounding coincidences
@@ -1252,6 +1253,56 @@ def check_isolated_blocks(blocks, arrows):
     return warnings
 
 
+def parse_accents(path):
+    """Accent bars by owning block: {owner: [(side, (x1, y1, x2, y2))]}."""
+    accents = {}
+    for elem in ET.parse(path).getroot().iter():
+        if localname(elem.tag) != "rect" or elem.get("data-role") != "accent":
+            continue
+        try:
+            x, y = float(elem.get("x", 0)), float(elem.get("y", 0))
+            w, h = float(elem.get("width", 0)), float(elem.get("height", 0))
+        except (TypeError, ValueError):
+            continue
+        accents.setdefault(elem.get("data-owner", ""), []).append(
+            (elem.get("data-side", "?"), (x, y, x + w, y + h)))
+    return accents
+
+
+# validate_spec keeps ACCENT_LABEL_GAP on unrounded geometry; the SVG rounds
+# both the text anchor and the bar to whole pixels, so allow 1px for that.
+ACCENT_TEXT_MIN_GAP = ACCENT_LABEL_GAP - 1.0
+
+
+def check_accent_text(texts, accents):
+    """A block's own label must not touch the bar marking its clock domain,
+    and every bar must have a real size (a zero or negative one is not drawn,
+    so the block silently loses its domain)."""
+    violations = []
+    for owner, bars in accents.items():
+        for side, (x1, y1, x2, y2) in bars:
+            if x2 - x1 <= 0 or y2 - y1 <= 0:
+                violations.append(
+                    f"ACCENT_SIZE: block '{owner}' has a {x2 - x1:.0f}x{y2 - y1:.0f} "
+                    f"accent bar on its {side} edge, which draws nothing."
+                )
+    for t in texts:
+        if t.role != "block-label" or t.owner not in accents:
+            continue
+        box = (t.x1, t.y1, t.x2, t.y2)
+        for side, bar in accents[t.owner]:
+            dx = max(box[0] - bar[2], bar[0] - box[2])
+            dy = max(box[1] - bar[3], bar[1] - box[3])
+            gap = max(dx, dy)
+            if gap < ACCENT_TEXT_MIN_GAP:
+                violations.append(
+                    f"ACCENT_TEXT: block '{t.owner}' label {t.text!r} is "
+                    f"{gap:.1f}px from its {side} domain bar (needs "
+                    f"{ACCENT_TEXT_MIN_GAP:.0f}px)."
+                )
+    return violations
+
+
 def check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h):
     """Flag any drawn primitive clipped by the canvas edge.
 
@@ -1315,6 +1366,7 @@ def main():
     violations += check_perpendicular_ports(blocks, arrows)
     violations += check_unnecessary_loops(blocks, arrows, texts)
     violations += check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h)
+    violations += check_accent_text(texts, parse_accents(svg_path))
 
     # Warnings describe output that is legal but probably not what was meant.
     # They never set the exit code: a non-planar topology cannot be drawn

@@ -30,6 +30,7 @@ not cross on the way out of a block.
 """
 
 import argparse
+import colorsys
 import copy
 import hashlib
 import itertools
@@ -48,9 +49,12 @@ from geometry import (
 )
 from gridmodel import (
     _side_axis_key,
-    block_label_lines,
+    accent_bar_rect,
+    accent_sides,
+    block_label_rows,
     block_rect,
     grid_of,
+    rect_gap,
 )
 from routing import MIN_END_SEGMENT, Lattice, route_all_edges, short_end
 
@@ -127,14 +131,14 @@ THEMES = {
 }
 
 # Accent bars, lane headers and legend swatches must read against the card.
+# The bar geometry (ACCENT_BAR_*) lives in gridmodel, where validate_spec.py
+# can keep labels clear of it.
 ACCENT_CONTRAST = 4.5
-ACCENT_BAR_W = 4      # px, the domain bar drawn inside a card's edge
-ACCENT_BAR_INSET = 2  # px from the card edge; labels keep 6px (LABEL_FIT_PAD)
-ACCENT_BAR_END = 12   # px kept clear of the rounded corners
 
 # Material-ish domain palette, assigned when a domain has no colour: (color,
-# border) = (400 shade, 900 shade). The light theme draws a domain's accent
-# from its border, the dark theme from its color; see domain_accent().
+# border) = (400 shade, 900 shade). A domain draws its accent from `color` in
+# both themes, darkened or lightened only as far as contrast needs; see
+# domain_accent().
 DEFAULT_DOMAIN_PALETTE = [
     ("#42A5F5", "#0D47A1"),  # blue
     ("#66BB6A", "#1B5E20"),  # green
@@ -149,8 +153,8 @@ DEFAULT_DOMAIN_PALETTE = [
 
 # Role (function) palette, per theme: (color, border). A role block is a
 # card like any other; its accent bar takes the border, which is a strong
-# shade in both themes. `color`, a pale tint (deep shade in dark), only tints
-# a band drawn for the role.
+# shade in both themes. A role the author gave only a `color` takes its
+# accent from that colour instead; the palette's own `color` is not drawn.
 ROLE_PALETTE = {
     "light": [
         ("#DBEAFE", "#2563EB"),  # blue
@@ -179,7 +183,7 @@ KIND_PREFIXES = {
     "axi-mm":     "AXI-MM",
     "axi-stream": "AXI-S",
     "axi-lite":   "AXI-L",
-    "tilelink":   "",
+    "tilelink":   "TL",
     "cdc":        "CDC",
     "control":    "",
     "generic":    "",
@@ -190,8 +194,10 @@ def kind_attrs_for(theme):
     """Per-kind line/marker attributes against the active theme.
 
     Buses are drawn in full ink and sideband wires in soft ink; no kind takes
-    a hue, so colour stays the clock domain's. AXI-Lite keeps the bus weight
-    but an open head, CDC is dashed and control dotted. Widths and marker
+    a hue, so colour stays the clock domain's. The bus heads tell the buses
+    apart: AXI-MM and TileLink solid (TileLink's label says "TL"), AXI-Lite
+    an open triangle, AXI-Stream an open chevron. CDC is dashed and control
+    dotted. Widths and marker
     sizes are unchanged from the coloured style, so the validator's stub
     rule (marker width x stroke width) reads every diagram as before."""
     return {
@@ -467,7 +473,9 @@ def edge_label(e):
     and silently ignoring it (or rejecting the spec) is the single most likely
     first-attempt failure. Otherwise the kind prefix is prepended to `width`,
     except when the author already wrote the prefix themselves: "AXI-MM 64b"
-    used to render as "AXI-MM AXI-MM 64b".
+    used to render as "AXI-MM AXI-MM 64b". The prefix counts as written when
+    the width starts with it or holds it as a word ("I TL-UL" names
+    TileLink; "CTL 8b" does not).
     """
     explicit = e.get("label")
     if isinstance(explicit, str) and explicit.strip():
@@ -481,7 +489,9 @@ def edge_label(e):
         width = f"{width}b"
     width = str(width).strip()
     if prefix and width:
-        if width.upper().startswith(prefix.upper()):
+        written = re.search(rf"(?<![A-Za-z0-9]){re.escape(prefix)}(?![A-Za-z0-9])",
+                            width, re.IGNORECASE)
+        if width.upper().startswith(prefix.upper()) or written:
             return width
         return f"{prefix} {width}"
     return prefix or width or ""
@@ -650,9 +660,9 @@ def svg_id(s):
     """Make an SVG id reference-safe without changing its shape.
 
     Spec ids are free-form strings, but `url(#...)` references break on spaces
-    and slashes, so a block called "DMA / SG" silently lost its gradient fill.
-    Only the offending characters change; the `edge_<from>_to_<to>` and
-    `grad-<id>` shapes callers rely on are preserved.
+    and slashes, so a block id with a space or a slash broke every reference
+    to it. Only the offending characters change; the `edge_<from>_to_<to>`
+    shape callers rely on is preserved.
     """
     return _ID_SAFE.sub("_", str(s))
 
@@ -686,11 +696,12 @@ def region_rect(info, g, content_y0, grid_w, canvas_w, regions_h, span_canvas_w)
     return x1, y1, x2, y2
 
 
-def append_region(out, rid, rect, label, fill, border, opacity, ground):
+def append_region(out, rid, rect, label, fill, border, opacity, grounds):
     """A tinted band behind blocks with a hairline edge and a header.
 
-    The header is drawn on the tint, not on the bare canvas, so its colour is
-    held to ACCENT_CONTRAST against the blend of the two."""
+    The header is drawn on the tint, so its colour is held to ACCENT_CONTRAST
+    against the tint blended over each of `grounds`: the canvas, plus any
+    region already drawn under the header."""
     x1, y1, x2, y2 = rect
     out.append(
         f'  <rect id="{esc(rid)}" x="{x1:.0f}" y="{y1:.0f}" '
@@ -700,7 +711,8 @@ def append_region(out, rid, rect, label, fill, border, opacity, ground):
         f'stroke-width="1" rx="10" data-role="region"/>'
     )
     if label:
-        header = ensure_contrast(border, mix_hex(ground, fill, opacity))
+        header = ensure_contrast_all(
+            border, [mix_hex(ground, fill, opacity) for ground in grounds])
         out.append(
             f'  <text x="{x1 + 14:.0f}" y="{y1 + 18:.0f}" '
             f'font-size="13" font-weight="600" letter-spacing="0.4" '
@@ -716,15 +728,36 @@ def _relative_luminance(r, g, b):
     return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
 
 
-def _rgb(hex_color):
-    h = hex_color.lstrip("#")
+_HEX_COLOR = re.compile(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
+UNPARSED_COLOR = (148, 163, 184)  # slate-400
+
+
+def _rgb(color):
+    """0..255 channels of a #RGB or #RRGGBB colour.
+
+    validate_spec rejects any other form, but --skip-spec-check lets one
+    through; it is measured as a neutral grey rather than crashing."""
+    m = _HEX_COLOR.fullmatch(str(color).strip())
+    if not m:
+        return UNPARSED_COLOR
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _px(v):
+    """A coordinate to one decimal, written without a trailing .0."""
+    return f"{v:.1f}".rstrip("0").rstrip(".")
+
+
+def _hex(rgb):
+    return "#" + "".join(f"{round(c):02x}" for c in rgb)
 
 
 def mix_hex(a, b, t):
     """`a` blended toward `b` by t (0 gives a, 1 gives b)."""
-    return "#" + "".join(f"{round(x + (y - x) * t):02x}"
-                         for x, y in zip(_rgb(a), _rgb(b)))
+    return _hex(x + (y - x) * t for x, y in zip(_rgb(a), _rgb(b)))
 
 
 def contrast_ratio(a, b):
@@ -737,64 +770,44 @@ def contrast_ratio(a, b):
 def ensure_contrast(color, against, ratio=ACCENT_CONTRAST):
     """`color`, darkened (on a light ground) or lightened (on a dark one) just
     enough to reach `ratio` against `against`. A spec's palette is chosen for
-    hue, not for the canvas it lands on: Material amber is 1.6:1 on white."""
-    if contrast_ratio(color, against) >= ratio:
-        return color
-    target = (0, 0, 0) if _relative_luminance(*_rgb(against)) > 0.18 else (255, 255, 255)
+    hue, not for the canvas it lands on: Material amber is 1.6:1 on white.
+
+    Only the lightness moves; hue and saturation stay, so a pale tint such as
+    #DBEAFE comes out a clear blue rather than the grey that mixing toward
+    black gives every pastel alike."""
     src = _rgb(color)
+    if contrast_ratio(_hex(src), against) >= ratio:
+        return _hex(src)
+    hue, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in src))
+    darken = _relative_luminance(*_rgb(against)) > 0.18
     for step in range(1, 101):
         t = step / 100
-        mixed = "#" + "".join(f"{round(c + (e - c) * t):02x}"
-                              for c, e in zip(src, target))
-        if contrast_ratio(mixed, against) >= ratio:
-            return mixed
-    return "#" + "".join(f"{c:02x}" for c in target)
+        lit = light * (1 - t) if darken else light + (1 - light) * t
+        cand = _hex(c * 255 for c in colorsys.hls_to_rgb(hue, lit, sat))
+        if contrast_ratio(cand, against) >= ratio:
+            return cand
+    return "#000000" if darken else "#ffffff"
 
 
-def domain_accent(info, theme_name, theme):
+def ensure_contrast_all(color, grounds, ratio=ACCENT_CONTRAST):
+    """`color` adjusted until it reaches `ratio` against every ground.
+
+    The grounds a region header can sit on are all light or all dark in one
+    theme, so pushing against the worst of them settles the rest."""
+    for ground in sorted(grounds, key=lambda g: contrast_ratio(color, g)):
+        color = ensure_contrast(color, ground, ratio)
+    return color
+
+
+def domain_accent(info, theme):
     """The accent a domain draws with: its bar, lane header and legend swatch.
 
-    A palette pair is a light 400 `color` and a dark 900 `border`; the light
-    theme reads best with the dark shade and the dark theme with the light
-    one. A domain with only a colour uses it in both themes. Either way the
-    result is pushed to ACCENT_CONTRAST against the card."""
-    color = info.get("color") or "#94a3b8"
-    base = (info.get("border") or color) if theme_name == "light" else color
+    The hue is the domain's `color`, or its `border` when that is all it has,
+    in both themes, so a domain keeps its hue when an `auto` diagram follows
+    the OS theme. Only its lightness moves, to reach ACCENT_CONTRAST against
+    the card."""
+    base = info.get("color") or info.get("border") or "#94a3b8"
     return ensure_contrast(base, theme["card"])
-
-
-def accent_bars(x, y, w, h, colors, cdc_side="right"):
-    """The rects that mark a card's clock domain(s).
-
-    One bar runs down the inside of the left edge. A crossing block draws a
-    bar for each domain: `domain_b` on its `cdc_side`, `domain` on the side
-    opposite, so the bars say which face belongs to which clock - the same
-    reading the split fill used to give."""
-    bars = []
-    vertical = (ACCENT_BAR_INSET, ACCENT_BAR_END, ACCENT_BAR_W, h - 2 * ACCENT_BAR_END)
-
-    def place(side, color):
-        if side == "left":
-            bx, by, bw, bh = x + vertical[0], y + vertical[1], vertical[2], vertical[3]
-        elif side == "right":
-            bx, by, bw, bh = (x + w - ACCENT_BAR_INSET - ACCENT_BAR_W, y + vertical[1],
-                              vertical[2], vertical[3])
-        elif side == "top":
-            bx, by, bw, bh = (x + ACCENT_BAR_END, y + ACCENT_BAR_INSET,
-                              w - 2 * ACCENT_BAR_END, ACCENT_BAR_W)
-        else:
-            bx, by, bw, bh = (x + ACCENT_BAR_END, y + h - ACCENT_BAR_INSET - ACCENT_BAR_W,
-                              w - 2 * ACCENT_BAR_END, ACCENT_BAR_W)
-        bars.append((side, color, bx, by, bw, bh))
-
-    if len(colors) == 1:
-        place("left", colors[0])
-    elif len(colors) == 2:
-        opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
-        side_b = cdc_side if cdc_side in opposite else "right"
-        place(opposite[side_b], colors[0])
-        place(side_b, colors[1])
-    return bars
 
 
 def build_svg(spec, theme_name, quiet=False):
@@ -811,16 +824,18 @@ def build_svg(spec, theme_name, quiet=False):
     legend_mode = legend_mode_of(spec)
 
     # Fill in a domain's colour pair from the palette when it has no colour,
-    # then derive the accent it draws with in this theme.
+    # then derive the accent it draws with in this theme. A domain given only
+    # a border keeps that hue for its lane tint too: a palette colour of
+    # another hue would contradict it.
     domains = spec.setdefault("domains", {})
     palette_idx = 0
     for info in domains.values():
         if not info.get("color"):
             fill, border = DEFAULT_DOMAIN_PALETTE[palette_idx % len(DEFAULT_DOMAIN_PALETTE)]
-            info["color"] = fill
+            info["color"] = info.get("border") or fill
             info.setdefault("border", border)
             palette_idx += 1
-        info["accent"] = domain_accent(info, theme_name, theme)
+        info["accent"] = domain_accent(info, theme)
 
     # Roles colour by function. A role's accent is its border, or its own
     # colour when the author gave a colour alone - a palette border of another
@@ -1173,21 +1188,32 @@ def build_svg(spec, theme_name, quiet=False):
         for e in spec["edges"] if e.get("dir") == "both"
     }
     # Per-kind arrowheads, matched to the line stroke so they read as one.
-    # AXI-Lite's head is open: it is a bus like AXI-MM, at the same weight,
-    # and the head is what tells the two apart once neither has a hue.
+    # The buses share one weight and ink, so the head is what tells them
+    # apart: AXI-Lite an open triangle, AXI-Stream an open chevron.
+    # The open triangle's outline has a round join, so its tip reaches
+    # half the outline width (0.4) past the vertex: the vertex sits at 7.6
+    # and the drawn tip lands on refX, neither into the block nor short of
+    # it. Its hollow is the canvas colour, which it sits on in the gutter.
     solid_head = "M0,0 L0,6 L8,3 z"
-    open_head = "M0.6,0.6 L0.6,5.4 L7.4,3 z"
+    open_head = "M0.6,0.8 L0.6,5.2 L7.6,3 z"
+    chevron_head = "M1,0.8 L7.4,3 L1,5.2"
     for marker_id, color, shape in [
         ("ah-solid",  theme["wire"], solid_head),
         ("ah-thin",   theme["wire_soft"], solid_head),
-        ("ah-stream", theme["wire"], solid_head),
+        ("ah-stream", theme["wire"], chevron_head),
         ("ah-axil",   theme["wire"], open_head),
         ("ah-tilelink", theme["wire"], solid_head),
         ("ah-cdc",    theme["wire_soft"], solid_head),
         ("ah-ctl",    theme["wire_soft"], solid_head),
     ]:
-        paint = (f'fill="{theme["card"]}" stroke="{color}" stroke-width="0.8"'
-                 if shape is open_head else f'fill="{color}"')
+        if shape is open_head:
+            paint = (f'fill="{theme["bg"]}" stroke="{color}" stroke-width="0.8" '
+                     f'stroke-linejoin="round"')
+        elif shape is chevron_head:
+            paint = (f'fill="none" stroke="{color}" stroke-width="1.2" '
+                     f'stroke-linecap="round" stroke-linejoin="round"')
+        else:
+            paint = f'fill="{color}"'
         for suffix, orient in (("", "auto"), ("-start", "auto-start-reverse")):
             if suffix and marker_id not in start_markers:
                 continue
@@ -1214,6 +1240,7 @@ def build_svg(spec, theme_name, quiet=False):
     # Background regions. Bands and lanes share geometry; lanes are just
     # domain-colored regions with a generated domain label.
     spec_bands = spec.get("bands") or {}
+    band_grounds = []   # (rect, tinted ground) for each band drawn
     if isinstance(spec_bands, dict) and spec_bands:
         for bid, info in spec_bands.items():
             rect = region_rect(
@@ -1227,8 +1254,9 @@ def build_svg(spec, theme_name, quiet=False):
             label = info.get("label", bid)
             append_region(
                 out, f"band_{bid}", rect, label, fill, border,
-                BAND_FILL_OPACITY, theme["bg"],
+                BAND_FILL_OPACITY, [theme["bg"]],
             )
+            band_grounds.append((rect, mix_hex(theme["bg"], fill, BAND_FILL_OPACITY)))
 
     spec_lanes = spec.get("lanes") or {}
     if isinstance(spec_lanes, dict) and spec_lanes:
@@ -1245,9 +1273,17 @@ def build_svg(spec, theme_name, quiet=False):
             freq = dinfo.get("freq_mhz")
             hdr = (f'{dname} domain  {freq} MHz'
                    if freq is not None else f'{dname} domain')
+            # The header may sit on a band as well as on the canvas.
+            hx, hy = rect[0] + 14, rect[1] + 18
+            header_box = text_rect_from_baseline(
+                hx + text_width(hdr, 13, bold=True) / 2, hy,
+                text_width(hdr, 13, bold=True), 13)
+            grounds = [theme["bg"]] + [
+                ground for brect, ground in band_grounds
+                if rect_gap(brect, header_box) < 0]
             append_region(
                 out, f"lane_{dname}", rect, hdr, fill, border,
-                LANE_FILL_OPACITY, theme["bg"],
+                LANE_FILL_OPACITY, grounds,
             )
 
     # Group containers (hierarchy depth > 1). Drawn BEFORE blocks so the dashed
@@ -1283,53 +1319,48 @@ def build_svg(spec, theme_name, quiet=False):
             dash_attr = f' stroke-dasharray="{OPTIONAL_DASH}"'
         if b.get("role") in roles:
             accents = [roles[b["role"]]["accent"]]
-        elif b.get("domain_b"):
-            accents = [domains.get(b.get("domain", ""), {}).get("accent", theme["border"]),
-                       domains.get(b["domain_b"], {}).get("accent", theme["border"])]
-        elif b.get("domain"):
-            accents = [domains.get(b["domain"], {}).get("accent", theme["border"])]
         else:
-            accents = []
+            accents = [domains.get(b.get(f, ""), {}).get("accent", theme["border"])
+                       for f in ("domain", "domain_b") if b.get(f)]
         text_fill, detail_fill = theme["ink"], theme["ink_soft"]
         out.append(f'  <rect id="{esc(b["id"])}" x="{x:.0f}" y="{y:.0f}" '
                    f'width="{w}" height="{h}" fill="{theme["card"]}" '
                    f'stroke="{border_color}" stroke-width="1.2" '
                    f'rx="{BLOCK_RX}"{dash_attr} data-role="block"/>')
-        for side, color, bx, by, bw, bh in accent_bars(
-                x, y, w, h, accents, b.get("cdc_side", "right")):
-            out.append(f'  <rect x="{bx:.0f}" y="{by:.0f}" width="{bw:.0f}" '
-                       f'height="{bh:.0f}" rx="2" fill="{color}" '
+        for side, color in zip(accent_sides(b, roles), accents):
+            # One decimal, not whole pixels: on a sliver of a block the bar
+            # is under a pixel, and rounding it to 0 would drop it.
+            bx, by, bw, bh = (_px(v) for v in accent_bar_rect(x, y, w, h, side))
+            out.append(f'  <rect x="{bx}" y="{by}" width="{bw}" '
+                       f'height="{bh}" rx="{min(2, float(bw) / 2, float(bh) / 2):g}" '
+                       f'fill="{color}" '
                        f'data-role="accent" data-owner="{esc(b["id"])}" '
                        f'data-side="{side}"/>')
-        cx = x + w / 2
+        rows = block_label_rows(b, x, y, w, h)
+        cx = rows[0][4]
         # The module name in monospace, so it reads as the RTL identifier.
         mono_attr = f' font-family="{MONO_STACK}"' if b.get("mono") else ""
         explicit_lines = b.get("lines")
         if explicit_lines:
-            lines = block_label_lines(b)
             # Two-line blocks can use near-standard label size. Three or more
             # lines switch to compact type so dense SoC blocks keep text inside
-            # the rectangle even when local `h` overrides make blocks short.
-            font = 17 if len(lines) == 2 else 14
-            step = 17 if len(lines) == 2 else 15
-            total_h = step * (len(lines) - 1)
-            start_y = y + h / 2 - total_h / 2 + 5
+            # the rectangle even when local `h` overrides make blocks short
+            # (gridmodel.block_label_rows sets the sizes and baselines).
             # The first line is the block's name; the rest are detail, set
             # lighter so the name still reads first in a dense block.
-            for i, line in enumerate(lines):
+            for i, (line, font, _, _, _, base) in enumerate(rows):
                 style = (f'font-weight="600"{mono_attr} fill="{text_fill}"' if i == 0
                          else f'font-weight="400" fill="{detail_fill}"')
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
-                           f'x="{cx:.0f}" y="{start_y + i * step:.0f}" '
+                           f'x="{cx:.0f}" y="{base:.0f}" '
                            f'text-anchor="middle" font-size="{font}" '
                            f'{style}>{esc(line)}</text>')
         else:
             label = b.get("label", b["id"])
             sublabel = b.get("sublabel")
             if sublabel:
-                cy_main = y + h / 2 - 2
-                cy_sub = y + h / 2 + 14
+                cy_main, cy_sub = rows[0][5], rows[1][5]
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy_main:.0f}" '
@@ -1342,7 +1373,7 @@ def build_svg(spec, theme_name, quiet=False):
                            f'fill="{detail_fill}">{esc(sublabel)}</text>')
             else:
                 lines = [label]
-                cy = y + h / 2 + 5
+                cy = rows[0][5]
                 out.append(f'  <text data-role="block-label" '
                            f'data-owner="{esc(b["id"])}" '
                            f'x="{cx:.0f}" y="{cy:.0f}" '
@@ -1454,7 +1485,8 @@ def build_svg(spec, theme_name, quiet=False):
                     out.append(
                         f'  <rect x="{sw_x + 2}" y="{sw_y + 3:.0f}" width="4" '
                         f'height="{LEGEND_SWATCH_H - 6}" rx="1" '
-                        f'fill="{info["accent"]}"/>'
+                        f'fill="{info["accent"]}" data-role="legend-accent" '
+                        f'data-owner="{esc(txt)}"/>'
                     )
                 out.append(
                     f'  <text x="{sw_x + LEGEND_SWATCH_W + 10}" '
@@ -1512,7 +1544,7 @@ def build_svg(spec, theme_name, quiet=False):
 # Attributes that may differ between the light and dark renders of one spec.
 # Everything else - geometry, ids, text - must match, or the two layouts have
 # diverged and merging them would draw nonsense.
-THEMED_ATTRS = {"fill", "stroke", "stop-color"}
+THEMED_ATTRS = {"fill", "stroke"}
 _TAG_RE = re.compile(r"<[^<>]+>")
 _ATTR_RE = re.compile(r'([\w:-]+)="([^"]*)"')
 

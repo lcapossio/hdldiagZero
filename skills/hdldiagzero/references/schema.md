@@ -58,8 +58,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | Field      | Type   | Required | Description |
 |------------|--------|----------|-------------|
 | `freq_mhz` | number | optional | Shown in the legend. Omit when unknown; never use placeholders like `?` or `? MHz`. |
-| `color`    | string | optional | The domain's light shade (`#RRGGBB`): its accent bar in the dark theme and the tint of its lane. Auto-assigned from a Material palette if missing. |
-| `border`   | string | optional | The domain's dark shade (`#RRGGBB`): its accent bar in the light theme. Paired with the palette colour if missing; with a `color` alone, the light theme uses the colour. Either way the renderer darkens or lightens the accent just enough to reach 4.5:1 against the card. |
+| `color`    | string | optional | The domain's colour (`#RRGGBB`): the hue of its accent bar, lane header and legend swatch in both themes, and the tint of its lane. The renderer moves only its lightness, just enough to reach 4.5:1 against the card, so a pale or a vivid colour both read. Auto-assigned from a Material palette if missing. |
+| `border`   | string | optional | Used in place of `color` when the domain has no `color`, so a domain given only a border keeps that hue everywhere. Ignored when `color` is set. |
 
 ## blocks[]
 
@@ -95,8 +95,8 @@ legend. The legend lists the roles in use under *Functions*.
 | Field    | Type   | Required | Description |
 |----------|--------|----------|-------------|
 | `label`  | string | optional | Legend text. Defaults to the role key. |
-| `color`  | string | optional | Pale tint (`#RRGGBB`). Auto-assigned from a pale-tint palette (deep shades in dark theme) if missing. Used as the accent only when `border` is not given. |
-| `border` | string | optional | The role's accent bar (`#RRGGBB`), pushed to 4.5:1 against the card. Auto-paired to the palette if missing. |
+| `color`  | string | optional | The role's accent (`#RRGGBB`) when `border` is not given; a pale tint works, since only its lightness is moved to reach 4.5:1 against the card. |
+| `border` | string | optional | The role's accent bar (`#RRGGBB`), its lightness moved to reach 4.5:1 against the card. Auto-assigned from a palette if neither is given. |
 
 ```json
 "roles": {
@@ -255,14 +255,17 @@ disables the auto-clamp that keeps it centred on that segment.
 ## kind catalog
 
 Wires take no hue - colour is the clock domain's - so kinds differ by weight,
-head and dash, and the label names the protocol (`AXI-MM 64b`, `AXI-L 32b`).
+head and dash. A `width` label is prefixed with the protocol (`AXI-MM 64b`,
+`AXI-L 32b`, `TL 32b`); an explicit `label` replaces the prefix, so the head
+is what tells the buses apart. TileLink shares AXI-MM's head: give its
+`label` a `TL` when you set one.
 
 | Kind          | What it is                                       | Stroke              |
 |---------------|--------------------------------------------------|---------------------|
 | `axi-mm`      | Full AXI4 / AXI3 memory-mapped (with bursts).    | Heavy ink, filled head. |
 | `axi-lite`    | AXI4-Lite control bus. **Distinct from axi-mm.** | Heavy ink, open head. |
-| `axi-stream`  | AXI4-Stream data path.                           | Heavy ink, filled head, `AXI-S` label. |
-| `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Heavy ink, filled head. |
+| `axi-stream`  | AXI4-Stream data path.                           | Heavy ink, open chevron head. |
+| `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Heavy ink, filled head, `TL` label. |
 | `cdc`         | Signal/bus crossing clock domains in flight.     | Soft ink, dashed.   |
 | `control`     | Sequencing from an FSM/controller to the stages it drives (start, flush, enable). | Soft ink, dotted. |
 | `generic`     | Anything else (RGMII, SPI, custom, discretes).   | Thin soft ink.      |

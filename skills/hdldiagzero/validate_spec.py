@@ -20,8 +20,17 @@ import re
 import sys
 from pathlib import Path
 
-from geometry import rects_overlap, text_width
-from gridmodel import block_label_layout, block_rect, grid_of
+from geometry import rects_overlap, text_rect_from_baseline, text_width
+from gridmodel import (
+    ACCENT_LABEL_GAP,
+    accent_bar_rect,
+    accent_sides,
+    block_label_layout,
+    block_label_rows,
+    block_rect,
+    grid_of,
+    rect_gap,
+)
 
 VALID_KINDS = {
     "axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "control", "generic",
@@ -725,7 +734,8 @@ LABEL_FIT_PAD = 12.0       # px of horizontal padding a label needs inside a blo
 
 
 def _check_block_geometry(spec):
-    """Reject specs whose blocks would overlap or whose labels would not fit."""
+    """Reject specs whose blocks would overlap or whose labels would not fit,
+    either inside the block or clear of its own domain bars."""
     errors = []
     blocks = spec.get("blocks")
     if not isinstance(blocks, list):
@@ -770,6 +780,34 @@ def _check_block_geometry(spec):
                     f"shorten it, or widen the block (grid.cell_w, or this "
                     f"block's 'w')."
                 )
+
+    # A label that fits the block can still run into the bar marking its
+    # clock domain: a top/bottom CDC bar in a short block crosses the text,
+    # and a left/right bar sits where a label at the fit limit ends.
+    roles = spec.get("roles") if isinstance(spec.get("roles"), dict) else {}
+    for b in usable:
+        sides = accent_sides(b, roles)
+        if not sides:
+            continue
+        x, y, w, h = block_rect(g, b)
+        for text, font, bold, mono, cx, base in block_label_rows(b, x, y, w, h):
+            tw = text_width(text, font, bold=bold, mono=mono)
+            box = text_rect_from_baseline(cx, base, tw, font)
+            for side in sides:
+                bx, by, bw, bh = accent_bar_rect(x, y, w, h, side)
+                gap = rect_gap(box, (bx, by, bx + bw, by + bh))
+                if gap < ACCENT_LABEL_GAP:
+                    grow = ("taller (this block's 'h')" if side in ("top", "bottom")
+                            else "wider (grid.cell_w, or this block's 'w')")
+                    errors.append(
+                        f"block '{b['id']}': label {text!r} would run into the "
+                        f"domain bar on its {side} edge ({gap:.1f}px apart, "
+                        f"{ACCENT_LABEL_GAP:.0f}px needed). Make the block "
+                        f"{grow}, shorten the label"
+                        + (", or put the crossing on a left/right 'cdc_side'."
+                           if side in ("top", "bottom") else ".")
+                    )
+                    break
     return errors
 
 
@@ -887,8 +925,8 @@ def lint(spec):
         if best_score and len(best_sides) == 1 and scores.get(actual_side, 0) < best_score:
             recommended = best_sides[0]
             warnings.append(
-                f'CDC_ORIENTATION: block "{bid}" splits {domain}|{domain_b} with '
-                f'domain_b on the {actual_side}, but connected neighbors fit the '
+                f'CDC_ORIENTATION: block "{bid}" crosses {domain} -> {domain_b} with '
+                f'the domain_b bar on the {actual_side}, but connected neighbors fit the '
                 f'{recommended} side better. Set \'cdc_side\' to "{recommended}".'
             )
 

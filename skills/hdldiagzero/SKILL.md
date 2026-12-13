@@ -58,7 +58,7 @@ Read references only when needed:
      opposite side, and the rest above and below. What to avoid is six wires
      entering one face.
    - Prefer `grid.cell_w/cell_h` for diagram-wide sizing and block `w/h` only for local exceptions. Oversized blocks spill into neighbouring cells; `validate_spec.py` rejects the overlap, so leave a cell free.
-   - Long block text goes in `lines`, not a wider block. `validate_spec.py` rejects a label that will not fit.
+   - Long block text goes in `lines`, not a wider block. `validate_spec.py` rejects a label that will not fit, or one that would run into the block's domain bars (a short CDC block with `cdc_side` top/bottom: give it more `h` or a left/right side).
    - Name a block after its RTL module and set `mono: true`; mark generate/parameter-gated blocks `optional: true`. Put design-wide context (block order, clocking, languages) in `subtitle` and caveats that belong to no block (no backpressure, reset polarity) in `notes`, not in a block label.
    - For larger SoCs, consider compact legends, functional `bands`, edge `external` I/O blocks, and explicit `lines`.
 
