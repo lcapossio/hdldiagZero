@@ -56,7 +56,7 @@ before calling the renderer.
 - `side`, when present, is one of `left`, `right`, `top`, `bottom`. Use it on
   edge-placed external blocks so arrows connect to the inward-facing side.
 - An `external: true` block may set `domain` (it keeps its dashed off-chip
-  border while taking the domain's fill). It may not set `domain_b`.
+  edge and takes the domain's accent bar). It may not set `domain_b`.
 - A non-external block must set `domain` or `role` (or both), and each must
   be declared in `domains` / `roles`. `role` is not allowed on external
   blocks or together with `domain_b`.

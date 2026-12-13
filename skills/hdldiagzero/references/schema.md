@@ -58,8 +58,8 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | Field      | Type   | Required | Description |
 |------------|--------|----------|-------------|
 | `freq_mhz` | number | optional | Shown in the legend. Omit when unknown; never use placeholders like `?` or `? MHz`. |
-| `color`    | string | optional | Block fill (`#RRGGBB`). Auto-assigned from a Material palette if missing. |
-| `border`   | string | optional | Block stroke (`#RRGGBB`). Auto-paired to the fill if missing. |
+| `color`    | string | optional | The domain's light shade (`#RRGGBB`): its accent bar in the dark theme and the tint of its lane. Auto-assigned from a Material palette if missing. |
+| `border`   | string | optional | The domain's dark shade (`#RRGGBB`): its accent bar in the light theme. Paired with the palette colour if missing; with a `color` alone, the light theme uses the colour. Either way the renderer darkens or lightens the accent just enough to reach 4.5:1 against the card. |
 
 ## blocks[]
 
@@ -72,10 +72,10 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 | `domain`   | string  | required* | Domain key from `domains`. *Optional if `external=true` or `role` is set. |
 | `optional` | boolean | optional  | Block exists only under a generate / parameter (e.g. `RGB_INPUT=1`). Draws a tight dotted border and adds an *Optional (generate)* row to the legend. Not valid on `external` blocks. |
 | `mono`     | boolean | optional  | Sets the block's name (first `lines` entry, or `label`) in monospace so it reads as the RTL module identifier. Use it on blocks named after a module; leave functional names ("frame control", "Host") proportional. |
-| `role`     | string  | optional  | Role key from `roles`. Fills the block by function instead of by domain. Not valid on `external` blocks or together with `domain_b`. |
-| `domain_b` | string  | optional  | Internal CDC blocks only; renders a split fill. Must be a declared domain **different** from `domain`. |
-| `cdc_side` | string  | optional  | CDC blocks only: side occupied by `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` occupies the opposite half. Match this to the physical position of neighboring blocks that consume each clock. |
-| `external` | boolean | optional  | True = off-chip/off-die. Without `domain`, renders neutral grey; with `domain`, uses the domain fill plus a dashed off-chip border. Cannot set `domain_b`. |
+| `role`     | string  | optional  | Role key from `roles`. Colours the block's accent bar by function instead of by domain. Not valid on `external` blocks or together with `domain_b`. |
+| `domain_b` | string  | optional  | Internal CDC blocks only; draws a second accent bar, on the `cdc_side` face, with `domain`'s bar on the face opposite. Must be a declared domain **different** from `domain`. |
+| `cdc_side` | string  | optional  | CDC blocks only: the face whose accent bar is `domain_b`: `left`, `right` (default), `top`, or `bottom`. `domain` takes the opposite face. Match this to the physical position of neighboring blocks that consume each clock. |
+| `external` | boolean | optional  | True = off-chip/off-die. Drawn with a dashed edge; with `domain`, it also keeps the domain's accent bar. Cannot set `domain_b`. |
 | `side`     | string  | optional  | `external` blocks only: `left`/`right`/`top`/`bottom` canvas edge; the inward-facing side becomes the preferred port. **It must agree with the block's `(row, col)`** - `side: "right"` belongs in the rightmost column. A contradiction points the port off-canvas and is reported as `CANVAS_BOUNDS`. |
 | `row`      | number  | required  | 0-indexed grid row, in 0.25 steps. |
 | `col`      | number  | required  | 0-indexed grid column, in 0.25 steps. One block per `(row, col)`. |
@@ -88,15 +88,15 @@ duplicate cells, unknown domains) that would otherwise produce a broken SVG.
 Colour by function. In a single-clock design every block shares one domain
 colour, which tells the reader nothing; roles ("datapath", "control",
 "entropy coding") make the colour carry the architecture instead. A block
-with `role` takes the role's fill and border. Its `domain` may still be set
+with `role` takes the role's accent bar. Its `domain` may still be set
 for the record, but a domain painted only by role blocks is left out of the
 legend. The legend lists the roles in use under *Functions*.
 
 | Field    | Type   | Required | Description |
 |----------|--------|----------|-------------|
 | `label`  | string | optional | Legend text. Defaults to the role key. |
-| `color`  | string | optional | Block fill (`#RRGGBB`). Auto-assigned from a pale-tint palette (deep shades in dark theme) if missing. |
-| `border` | string | optional | Block stroke (`#RRGGBB`). Auto-paired to the fill if missing. |
+| `color`  | string | optional | Pale tint (`#RRGGBB`). Auto-assigned from a pale-tint palette (deep shades in dark theme) if missing. Used as the accent only when `border` is not given. |
+| `border` | string | optional | The role's accent bar (`#RRGGBB`), pushed to 4.5:1 against the card. Auto-paired to the palette if missing. |
 
 ```json
 "roles": {
@@ -112,7 +112,8 @@ every block of a design with four or more internal blocks.
 ## lanes (optional)
 
 Clock-domain swim lanes: a low-opacity tint of the domain's color with a
-dashed accent border and a `<name> domain  <freq> MHz` header. Each entry keys
+hairline edge and a `<name> domain  <freq> MHz` header in the domain's accent
+(held to 4.5:1 against the tint). Each entry keys
 a **declared** domain id. Use `rows` (horizontal, data flows top-to-bottom
 through CDCs) or `cols` (vertical, data flows left-to-right, one column per
 domain) - **exactly one** per entry. Lanes should not overlap; the renderer
@@ -142,7 +143,7 @@ Like lanes but not tied to clock domains - use for broad regions ("core + bus",
 | `rows`   | number[] | one of | Non-empty grid rows in 0.25 steps. Spans `min`..`max`. |
 | `cols`   | number[] | one of | Non-empty grid columns in 0.25 steps. Spans `min`..`max`. |
 | `color`  | string | optional | Fill (`#RRGGBB`). Defaults to slate. |
-| `border` | string | optional | Border/header color (`#RRGGBB`). Defaults to soft ink. |
+| `border` | string | optional | Edge/header color (`#RRGGBB`); the header is pushed to 4.5:1 against the band's tint. Defaults to soft ink. |
 
 ```json
 "bands": {
@@ -253,15 +254,18 @@ disables the auto-clamp that keeps it centred on that segment.
 
 ## kind catalog
 
+Wires take no hue - colour is the clock domain's - so kinds differ by weight,
+head and dash, and the label names the protocol (`AXI-MM 64b`, `AXI-L 32b`).
+
 | Kind          | What it is                                       | Stroke              |
 |---------------|--------------------------------------------------|---------------------|
-| `axi-mm`      | Full AXI4 / AXI3 memory-mapped (with bursts).    | Thick dark.         |
-| `axi-lite`    | AXI4-Lite control bus. **Distinct from axi-mm.** | Slimmer dark blue.  |
-| `axi-stream`  | AXI4-Stream data path.                           | Olive, open head.   |
-| `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Teal solid.         |
-| `cdc`         | Signal/bus crossing clock domains in flight.     | Purple dashed.      |
-| `control`     | Sequencing from an FSM/controller to the stages it drives (start, flush, enable). | Amber dashed. |
-| `generic`     | Anything else (RGMII, SPI, custom, discretes).   | Thin grey.          |
+| `axi-mm`      | Full AXI4 / AXI3 memory-mapped (with bursts).    | Heavy ink, filled head. |
+| `axi-lite`    | AXI4-Lite control bus. **Distinct from axi-mm.** | Heavy ink, open head. |
+| `axi-stream`  | AXI4-Stream data path.                           | Heavy ink, filled head, `AXI-S` label. |
+| `tilelink`    | TileLink, including OpenTitan TL-UL fabrics.     | Heavy ink, filled head. |
+| `cdc`         | Signal/bus crossing clock domains in flight.     | Soft ink, dashed.   |
+| `control`     | Sequencing from an FSM/controller to the stages it drives (start, flush, enable). | Soft ink, dotted. |
+| `generic`     | Anything else (RGMII, SPI, custom, discretes).   | Thin soft ink.      |
 
 Full AXI and AXI4-Lite are separate kinds despite shared port names: pick
 `axi-lite` only when the bus has **no** burst ports (`awlen`, `awburst`,

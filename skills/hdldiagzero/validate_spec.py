@@ -166,8 +166,8 @@ def validate(spec):
                     f"(got {info['border']!r})"
                 )
 
-    # roles (optional). Functional colouring: a block with a `role` is filled
-    # by its role instead of its clock domain. In a single-clock design every
+    # roles (optional). Functional colouring: a block with a `role` takes its
+    # role's accent instead of its clock domain's. In a single-clock design every
     # block shares one domain colour, which carries no information at all.
     roles = spec.get("roles")
     if roles is not None and not isinstance(roles, dict):
@@ -434,8 +434,8 @@ def validate(spec):
                 )
             if domain_b is not None:
                 errors.append(
-                    f"{prefix}: 'role' and 'domain_b' both set the fill; a CDC "
-                    f"block keeps its split clock colours, so drop one"
+                    f"{prefix}: 'role' and 'domain_b' both set the accent; a CDC "
+                    f"block keeps one bar per clock, so drop one"
                 )
 
         if cdc_side is not None:
@@ -867,9 +867,9 @@ def lint(spec):
             neighbor_domain = neighbor.get("domain")
             neighbor_domain_b = neighbor.get("domain_b")
             if isinstance(neighbor_domain_b, str):
-                # Compare with the clock color actually painted on the
-                # neighbor's face toward this block. An orthogonal split puts
-                # both colors along that face, so it supplies no clear vote.
+                # Compare with the clock bar actually drawn on the
+                # neighbor's face toward this block. Orthogonal bars sit on
+                # the two other faces, so that face supplies no clear vote.
                 facing_side = opposite[neighbor_side]
                 neighbor_b_side = neighbor.get("cdc_side", "right")
                 if facing_side == neighbor_b_side:

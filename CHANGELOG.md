@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.4.0
+
+### A quieter default look
+
+Colour now carries one meaning, the clock domain. It used to carry two:
+block fills meant the clock domain and wire hues meant the protocol, so a
+reader had two colour keys to decode and every block was drawn equally loud.
+
+- Blocks are neutral cards (white on white in light, slate on near-black in
+  dark) with a 4px accent bar inside one edge in the domain's colour. Block
+  text is always ink on the card, so the black/white text flip is gone.
+- A clock-crossing block (`domain_b`) draws a bar for each domain:
+  `domain_b` on its `cdc_side` face, `domain` on the face opposite. This
+  replaces the split gradient fill and keeps its meaning, which is still
+  what the `CDC_ORIENTATION` hint scores. Role blocks take the role's bar.
+  External blocks are cards with a dashed edge, plus the domain bar when
+  clocked.
+- Wires are neutral ink. Buses (`axi-mm`, `axi-stream`, `tilelink`,
+  `axi-lite`) are heavy, and AXI-Lite has an open arrowhead. Sideband wires
+  are soft ink: `cdc` dashed, `control` dotted (it was dashed, and only hue
+  told it apart from `cdc`), `generic` thin. Wire labels, which name the
+  protocol, are soft ink. Stroke widths and marker sizes are unchanged, so
+  the validator's stub rule reads every diagram as before.
+- Lanes and bands keep their tint, with a solid hairline edge in place of the
+  dashed one. The header takes the domain accent, checked against the tint it
+  sits on. The legend uses a miniature card and bar as each domain's swatch.
+- Every colour pair clears WCAG AA in both themes: 4.5:1 for text, 3:1 for
+  lines and card edges. The old light card edge was effectively invisible;
+  the dark canvas moves from pure black to #0b1120. Domain accents come from
+  the spec: the light theme uses `border` (the dark 900 shade) and the dark
+  theme uses `color` (the light 400 shade). Each is darkened or lightened just
+  enough to reach 4.5:1 against the card, so any palette reads, even Material
+  yellow (1.2:1 on white). A `color` with no `border` no longer picks up the
+  theme's grey border. `tests.py` measures all of this on rendered output.
+
+Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
+rendered in both themes, block rectangles, wire paths, canvas sizes and text
+positions are byte-identical to 1.3.1. The one text change is lane and group
+headers, from weight 700 to 600. Every tracked sample is re-rendered.
+
 ## 1.3.1
 
 ### Routing

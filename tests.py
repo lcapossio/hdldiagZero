@@ -859,78 +859,92 @@ def test_external_side_hint_controls_endpoint() -> None:
             run([PY, VALIDATE, str(out)], label="side-validate")
 
 
-def test_external_domain_fill_and_border() -> None:
-    """A clocked off-chip block keeps its domain fill and a dashed border."""
+def _accent_bars(svg_path: Path) -> dict:
+    """owner block id -> [(side, fill, x, y, w, h)] for each accent bar."""
+    bars: dict = {}
+    for elem in ET.parse(svg_path).getroot().iter():
+        if _localname(elem.tag) == "rect" and elem.get("data-role") == "accent":
+            bars.setdefault(elem.get("data-owner"), []).append((
+                elem.get("data-side"), elem.get("fill"),
+                *(float(elem.get(k)) for k in ("x", "y", "width", "height")),
+            ))
+    return bars
+
+
+def test_external_domain_card_and_accent() -> None:
+    """A clocked off-chip block is a card with a dashed edge and its domain's
+    accent bar; an unclocked one has no bar."""
+    render = _skill_module("render")
     with _tmpdir() as tmp:
         tmp = Path(tmp)
         spec = {
             "domains": {"mii": {"color": "#FFA726", "border": "#E65100"}},
             "blocks": [
-                {
-                    "id": "phy",
-                    "label": "DP83848",
-                    "external": True,
-                    "domain": "mii",
-                    "row": 0,
-                    "col": 0,
-                }
+                {"id": "phy", "label": "DP83848", "external": True,
+                 "domain": "mii", "row": 0, "col": 0},
+                {"id": "pins", "label": "pins", "external": True,
+                 "row": 0, "col": 1},
             ],
             "edges": [],
         }
         spec_path = tmp / "external_domain.json"
-        out = tmp / "external_domain.svg"
         spec_path.write_text(json.dumps(spec), encoding="utf-8")
-        run([PY, VALIDATE_SPEC, str(spec_path)], label="external-domain-spec")
-        run([PY, RENDER, str(spec_path), str(out)], label="external-domain-render")
-        if out.is_file():
-            root = ET.parse(out).getroot()
-            rect = next(
-                (
-                    elem
-                    for elem in root.iter()
-                    if _localname(elem.tag) == "rect" and elem.get("id") == "phy"
-                ),
-                None,
-            )
-            if rect is None:
-                FAILURES.append("[external-domain-render] missing phy rect")
-            else:
-                if rect.get("fill") != "#FFA726":
-                    FAILURES.append(
-                        "[external-domain-render] expected domain fill #FFA726, "
-                        f"got {rect.get('fill')!r}"
-                    )
+        for theme in ("light", "dark"):
+            out = tmp / f"external_domain_{theme}.svg"
+            run([PY, VALIDATE_SPEC, str(spec_path)], label="external-domain-spec")
+            run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
+                label="external-domain-render")
+            if not out.is_file():
+                continue
+            t = render.THEMES[theme]
+            rects = {e.get("id"): e for e in ET.parse(out).getroot().iter()
+                     if _localname(e.tag) == "rect" and e.get("id")}
+            for bid in ("phy", "pins"):
+                rect = rects.get(bid)
+                if rect is None:
+                    FAILURES.append(f"[external-domain-render] missing {bid} rect")
+                    continue
+                if rect.get("fill") != t["card"]:
+                    FAILURES.append(f"[external-domain-render] {theme} {bid}: expected "
+                                    f"card fill {t['card']}, got {rect.get('fill')!r}")
                 if rect.get("stroke-dasharray") != "7,4":
-                    FAILURES.append(
-                        "[external-domain-render] expected dashed off-chip border, "
-                        f"got {rect.get('stroke-dasharray')!r}"
-                    )
+                    FAILURES.append(f"[external-domain-render] {theme} {bid}: expected "
+                                    f"dashed off-chip edge, got "
+                                    f"{rect.get('stroke-dasharray')!r}")
+            # Light draws the 900 border shade, dark the 400 colour, each
+            # pushed to AA against the card.
+            base = "#E65100" if theme == "light" else "#FFA726"
+            want = render.ensure_contrast(base, t["card"])
+            bars = _accent_bars(out)
+            if [(side, fill) for side, fill, *_ in bars.get("phy", [])] != [("left", want)]:
+                FAILURES.append(f"[external-domain-render] {theme}: expected one left "
+                                f"bar {want}, got {bars.get('phy')}")
+            if bars.get("pins"):
+                FAILURES.append("[external-domain-render] unclocked external block "
+                                f"drew a domain bar: {bars['pins']}")
             run([PY, VALIDATE, str(out)], label="external-domain-validate")
 
 
-def test_cdc_side_controls_gradient_orientation() -> None:
-    """domain_b can occupy the half facing any of the four block sides."""
+def test_cdc_side_places_accent_bars() -> None:
+    """domain_b's bar sits on the cdc_side face and domain's on the face
+    opposite, for each of the four sides, inside the card and clear of the
+    label padding."""
+    render = _skill_module("render")
     with _tmpdir() as tmp:
         tmp = Path(tmp)
-        blocks = []
-        for col, side in enumerate(("right", "left", "top", "bottom")):
-            blocks.append(
-                {
-                    "id": f"cdc_{side}",
-                    "domain": "a",
-                    "domain_b": "b",
-                    "cdc_side": side,
-                    "row": 0,
-                    "col": col,
-                }
-            )
+        sides = ("right", "left", "top", "bottom")
+        opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
         spec = {
             "legend": False,
             "domains": {
                 "a": {"color": "#42A5F5"},
                 "b": {"color": "#FFA726"},
             },
-            "blocks": blocks,
+            "blocks": [
+                {"id": f"cdc_{side}", "domain": "a", "domain_b": "b",
+                 "cdc_side": side, "row": 0, "col": col}
+                for col, side in enumerate(sides)
+            ],
             "edges": [],
         }
         spec_path = tmp / "cdc_sides.json"
@@ -938,36 +952,112 @@ def test_cdc_side_controls_gradient_orientation() -> None:
         spec_path.write_text(json.dumps(spec), encoding="utf-8")
         run([PY, VALIDATE_SPEC, str(spec_path)], label="cdc-sides-spec")
         run([PY, RENDER, str(spec_path), str(out)], label="cdc-sides-render")
-        if out.is_file():
+        if not out.is_file():
+            return
+        card = render.THEMES["light"]["card"]
+        acc_a = render.ensure_contrast("#42A5F5", card)
+        acc_b = render.ensure_contrast("#FFA726", card)
+        bars = _accent_bars(out)
+        rects = {e.get("id"): e for e in ET.parse(out).getroot().iter()
+                 if _localname(e.tag) == "rect" and e.get("data-role") == "block"}
+        pad = 6  # LABEL_FIT_PAD / 2: labels may come this close to an edge
+        for side in sides:
+            bid = f"cdc_{side}"
+            got = sorted((s_, f) for s_, f, *_ in bars.get(bid, []))
+            want = sorted([(opposite[side], acc_a), (side, acc_b)])
+            if got != want:
+                FAILURES.append(f"[cdc-sides-render] {bid}: bars {got}, want {want}")
+            r = rects.get(bid)
+            if r is None:
+                FAILURES.append(f"[cdc-sides-render] missing {bid}")
+                continue
+            x, y, w, h = (float(r.get(k)) for k in ("x", "y", "width", "height"))
+            for s_, _f, bx, by, bw, bh in bars.get(bid, []):
+                inside = x <= bx and bx + bw <= x + w and y <= by and by + bh <= y + h
+                clear = (bx + bw <= x + pad or bx >= x + w - pad
+                         if s_ in ("left", "right")
+                         else by + bh <= y + pad or by >= y + h - pad)
+                if not (inside and clear):
+                    FAILURES.append(f"[cdc-sides-render] {bid} {s_} bar at "
+                                    f"({bx},{by},{bw},{bh}) leaves the card edge zone")
+        run([PY, VALIDATE, str(out)], label="cdc-sides-validate")
+
+
+def test_style_meets_contrast() -> None:
+    """Every colour the renderer draws against the card or canvas clears WCAG
+    AA - accents, lane headers, text and wires - in both themes, whatever
+    palette the spec brings: none, a colour alone (Material yellow is 1.1:1 on
+    white), or a 400/900 pair."""
+    render = _skill_module("render")
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec = {
+            "legend": True,
+            "domains": {
+                "auto": {"freq_mhz": 100},
+                "yellow": {"freq_mhz": 50, "color": "#FFEB3B"},
+                "navy": {"freq_mhz": 25, "color": "#0D1B2A"},
+                "pair": {"freq_mhz": 10, "color": "#66BB6A", "border": "#1B5E20"},
+            },
+            "lanes": {"auto": {"rows": [0]}, "yellow": {"rows": [1]},
+                      "navy": {"rows": [2]}},
+            "blocks": [
+                {"id": "a", "domain": "auto", "row": 0, "col": 0},
+                {"id": "y", "domain": "yellow", "row": 1, "col": 0},
+                {"id": "n", "domain": "navy", "domain_b": "pair", "row": 2, "col": 0},
+            ],
+            "edges": [
+                {"from": "a", "to": "y", "kind": "axi-lite", "width": 32},
+                {"from": "y", "to": "n", "kind": "control", "label": "go"},
+            ],
+        }
+        spec_path = tmp / "contrast.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        for theme in ("light", "dark"):
+            t = render.THEMES[theme]
+            out = tmp / f"contrast_{theme}.svg"
+            run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
+                label=f"contrast-render-{theme}")
+            if not out.is_file():
+                continue
+            cr = render.contrast_ratio
+            for name, fg, bg, need in [
+                ("block name", t["ink"], t["card"], 4.5),
+                ("detail text", t["ink_soft"], t["card"], 4.5),
+                ("wire label", t["ink_soft"], t["bg"], 4.5),
+                ("card edge", t["border"], t["bg"], 3.0),
+                ("bus wire", t["wire"], t["bg"], 3.0),
+                ("sideband wire", t["wire_soft"], t["bg"], 3.0),
+                ("dashed edge", t["ext_border"], t["bg"], 3.0),
+            ]:
+                if cr(fg, bg) < need:
+                    FAILURES.append(f"[contrast] {theme} {name} {fg} on {bg} is "
+                                    f"{cr(fg, bg):.2f}:1, needs {need}:1")
+            bars = _accent_bars(out)
+            fills = [f for v in bars.values() for _s, f, *_ in v]
+            if len(fills) != 4:
+                FAILURES.append(f"[contrast] {theme}: expected 4 accent bars, got {fills}")
+            for f in fills:
+                if cr(f, t["card"]) < 4.5:
+                    FAILURES.append(f"[contrast] {theme} accent {f} is "
+                                    f"{cr(f, t['card']):.2f}:1 on the card")
             root = ET.parse(out).getroot()
-            expected = {
-                "grad-cdc_right": ("100%", "0%", ["#42A5F5", "#FFA726"]),
-                "grad-cdc_left": ("100%", "0%", ["#FFA726", "#42A5F5"]),
-                "grad-cdc_top": ("0%", "100%", ["#FFA726", "#42A5F5"]),
-                "grad-cdc_bottom": ("0%", "100%", ["#42A5F5", "#FFA726"]),
-            }
-            gradients = {
-                elem.get("id"): elem
-                for elem in root.iter()
-                if _localname(elem.tag) == "linearGradient"
-            }
-            for gradient_id, (x2, y2, colors) in expected.items():
-                gradient = gradients.get(gradient_id)
-                if gradient is None:
-                    FAILURES.append(f"[cdc-sides-render] missing {gradient_id}")
-                    continue
-                actual_colors = [child.get("stop-color") for child in gradient]
-                if (
-                    gradient.get("x2") != x2
-                    or gradient.get("y2") != y2
-                    or actual_colors != colors
-                ):
-                    FAILURES.append(
-                        f"[cdc-sides-render] {gradient_id} orientation mismatch: "
-                        f"x2={gradient.get('x2')} y2={gradient.get('y2')} "
-                        f"colors={actual_colors}"
-                    )
-            run([PY, VALIDATE, str(out)], label="cdc-sides-validate")
+            for lane in (e for e in root.iter()
+                         if _localname(e.tag) == "rect"
+                         and (e.get("id") or "").startswith("lane_")):
+                ground = render.mix_hex(t["bg"], lane.get("fill"),
+                                        float(lane.get("fill-opacity")))
+                header = next(
+                    (e for e in root.iter() if _localname(e.tag) == "text"
+                     and e.get("x") == str(int(float(lane.get("x")) + 14))
+                     and e.get("y") == str(int(float(lane.get("y")) + 18))), None)
+                if header is None:
+                    FAILURES.append(f"[contrast] {theme} {lane.get('id')}: no header")
+                elif cr(header.get("fill"), ground) < 4.5:
+                    FAILURES.append(f"[contrast] {theme} {lane.get('id')} header "
+                                    f"{header.get('fill')} is "
+                                    f"{cr(header.get('fill'), ground):.2f}:1 on its tint")
+            run([PY, VALIDATE, str(out)], label=f"contrast-validate-{theme}")
 
 
 def test_multiline_block_labels_render() -> None:
@@ -3332,12 +3422,18 @@ def test_roles_colour_by_function() -> None:
         run([PY, VALIDATE, str(out)], label="roles-validate")
         if out.is_file():
             svg = out.read_text(encoding="utf-8")
-            fsm = re.search(r'<rect id="fsm"[^>]*>', svg)
-            if not fsm or 'fill="#FEF3C7"' not in fsm.group(0):
-                FAILURES.append("[roles] explicit role colour not used for the block fill")
-            dct = re.search(r'<rect id="dct"[^>]*>', svg)
-            if not dct or 'fill="#DBEAFE"' not in dct.group(0):
-                FAILURES.append("[roles] auto role palette not used for the block fill")
+            render = _skill_module("render")
+            card = render.THEMES["light"]["card"]
+            bars = _accent_bars(out)
+            # The role's border is its accent (pushed to AA on the card); the
+            # role, not the block's clock domain, colours the bar.
+            want_fsm = render.ensure_contrast("#D97706", card)
+            if [f for _s, f, *_ in bars.get("fsm", [])] != [want_fsm]:
+                FAILURES.append("[roles] explicit role border not used for the accent: "
+                                f"{bars.get('fsm')}")
+            if [f for _s, f, *_ in bars.get("dct", [])] != ["#2563EB"]:
+                FAILURES.append("[roles] auto role palette not used for the accent: "
+                                f"{bars.get('dct')}")
             if ">Functions<" not in svg or ">Datapath<" not in svg:
                 FAILURES.append("[roles] legend has no Functions section")
             if "Clock domains" in svg or "150 MHz" in svg:
@@ -3359,7 +3455,7 @@ def test_roles_colour_by_function() -> None:
         proc = run([PY, VALIDATE_SPEC, str(path)], expect_rc=1, label="roles-bad")
         for needle in ("role 'nope' is not declared",
                        "'role' does not apply to external blocks",
-                       "'role' and 'domain_b' both set the fill"):
+                       "'role' and 'domain_b' both set the accent"):
             if needle not in proc.stdout:
                 FAILURES.append(f"[roles-bad] missing error {needle!r}: {proc.stdout!r}")
 
@@ -3984,8 +4080,9 @@ def main() -> int:
     test_band_label_can_be_suppressed()
     test_renderer_escapes_attribute_quotes()
     test_external_side_hint_controls_endpoint()
-    test_external_domain_fill_and_border()
-    test_cdc_side_controls_gradient_orientation()
+    test_external_domain_card_and_accent()
+    test_cdc_side_places_accent_bars()
+    test_style_meets_contrast()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()
