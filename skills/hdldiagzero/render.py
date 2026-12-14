@@ -188,24 +188,24 @@ KIND_PREFIXES = {
     "generic":    "",
 }
 
-# Names that already say which bus an edge is. When `width` holds one as a
-# whole word the kind prefix is not added again: "64b AXI-Stream" stays as
-# written. A hyphen joins a word, so "TL-UL" is named here rather than found
-# inside, and neither "TLB" nor "AXI-SG" reads as a bus name.
+# Names that already say which bus an edge is. When `width` holds one the
+# kind prefix is not added again: "64b AXI-Stream" stays as written. A name
+# counts unless a letter or digit comes before it or a letter comes after
+# it, so "AXI4", "TL-UL", "TL32b" and "AXI-MM-64b" name their bus while
+# "TLB miss", "CTL 8b" and (for AXI-Stream) "AXI-SG" do not.
 KIND_NAMES = {
-    "axi-mm":     ("AXI-MM", "AXI4-MM", "AXI", "AXI3", "AXI4",
-                   "AXI-Full", "AXI4-Full"),
-    "axi-stream": ("AXI-S", "AXI-Stream", "AXI4-Stream", "AXI4S", "AXIS"),
+    "axi-mm":     ("AXI-MM", "AXI"),
+    "axi-stream": ("AXI-S", "AXI-Stream", "AXI4-Stream", "AXIS", "AXI4S"),
     "axi-lite":   ("AXI-L", "AXI-Lite", "AXI4-Lite"),
-    "tilelink":   ("TL", "TileLink", "TL-UL", "TL-UH", "TL-C"),
+    "tilelink":   ("TL", "TileLink"),
     "cdc":        ("CDC",),
 }
 
 
 def names_bus(width, kind):
-    """True when `width` already names the bus of `kind` as a whole word."""
+    """True when `width` already names the bus of `kind` (KIND_NAMES)."""
     return any(
-        re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])",
+        re.search(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z])",
                   width, re.IGNORECASE)
         for name in KIND_NAMES.get(kind, ()))
 
@@ -749,13 +749,44 @@ def region_grounds(box, layers, bg):
     return grounds
 
 
-def append_regions(out, regions, bg):
+TEXT_PLATE_PAD = 2  # px of canvas kept around text that needs a plate
+
+
+def legible_ink(color, box, layers, bg, plates):
+    """(ink, plate) for text in `color` over the regions in `layers`.
+
+    The ink is `color` with its lightness moved until it reaches
+    ACCENT_CONTRAST on every ground under `box`. When those grounds lie on
+    both sides of mid-grey - a header running off a stack of dark tints onto
+    bare canvas - no lightness passes on all of them. The text then gets a
+    plate in the canvas colour (an SVG rect line to draw first), so it has
+    one known ground, and its ink is measured on that.
+
+    `plates` is the set of boxes plated so far, shared by the two renders of
+    an `auto` diagram: a box one theme plates is plated in both, so the two
+    renders keep the same elements and merge."""
+    key = tuple(round(v, 1) for v in box)
+    if key not in plates:
+        grounds = region_grounds(box, layers, bg)
+        ink = ensure_contrast_all(color, grounds)
+        if min(contrast_ratio(ink, g) for g in grounds) >= ACCENT_CONTRAST:
+            return ink, None
+        plates.add(key)
+    x1, y1, x2, y2 = box
+    pad = TEXT_PLATE_PAD
+    plate = (f'  <rect x="{x1 - pad:.1f}" y="{y1 - pad:.1f}" '
+             f'width="{x2 - x1 + 2 * pad:.1f}" height="{y2 - y1 + 2 * pad:.1f}" '
+             f'fill="{bg}" rx="3" data-role="text-plate"/>')
+    return ensure_contrast(color, bg), plate
+
+
+def append_regions(out, regions, layers, bg, plates):
     """Tinted bands behind blocks, each with a hairline edge and a header.
 
-    `regions` is (id, rect, label, fill, border, opacity) in drawing order.
-    Every rect goes down before any header, so no region covers another's
-    header; each header is then held to ACCENT_CONTRAST against every
-    blend of canvas and tints under its box."""
+    `regions` is (id, rect, label, fill, border, opacity) in drawing order,
+    and `layers` their (rect, fill, opacity). Every rect goes down before any
+    header, so no region covers another's header; each header is then held
+    to ACCENT_CONTRAST against every blend of canvas and tints under it."""
     for rid, (x1, y1, x2, y2), _, fill, border, opacity in regions:
         out.append(
             f'  <rect id="{esc(rid)}" x="{x1:.0f}" y="{y1:.0f}" '
@@ -764,12 +795,13 @@ def append_regions(out, regions, bg):
             f'stroke="{border}" stroke-opacity="{REGION_EDGE_OPACITY}" '
             f'stroke-width="1" rx="10" data-role="region"/>'
         )
-    layers = [(rect, fill, opacity) for _, rect, _, fill, _, opacity in regions]
     for _, rect, label, _, border, _ in regions:
         if not label:
             continue
-        grounds = region_grounds(region_header_box(rect, label), layers, bg)
-        header = ensure_contrast_all(border, grounds)
+        header, plate = legible_ink(border, region_header_box(rect, label), layers, bg,
+                                    plates)
+        if plate:
+            out.append(plate)
         out.append(
             f'  <text x="{rect[0] + REGION_HEADER_DX:.0f}" '
             f'y="{rect[1] + REGION_HEADER_DY:.0f}" '
@@ -849,10 +881,11 @@ def ensure_contrast(color, against, ratio=ACCENT_CONTRAST):
 
 
 def ensure_contrast_all(color, grounds, ratio=ACCENT_CONTRAST):
-    """`color` adjusted until it reaches `ratio` against every ground.
+    """`color` adjusted toward `ratio` against every ground, worst first.
 
-    The grounds a region header can sit on are all light or all dark in one
-    theme, so pushing against the worst of them settles the rest."""
+    When the grounds are all light or all dark this reaches `ratio` on every
+    one. When they straddle mid-grey no colour can, and the result fails on
+    some ground: callers check (legible_ink)."""
     for ground in sorted(grounds, key=lambda g: contrast_ratio(color, g)):
         color = ensure_contrast(color, ground, ratio)
     return color
@@ -869,39 +902,62 @@ def domain_accent(info, theme):
     return ensure_contrast(base, theme["card"])
 
 
-def replace_unparsed_colors(spec, quiet=False):
-    """Swap every domain, role and band colour that is not #RGB or #RRGGBB
-    for UNPARSED_COLOR, in place.
+def sanitize_unchecked(spec, quiet=False):
+    """Make what --skip-spec-check lets through drawable, in place.
 
-    validate_spec rejects such a colour, but --skip-spec-check lets one
-    through. Written as-is, a browser would paint a named colour ("red") as
-    the lane tint while every contrast sum measured it as grey, so a red lane
-    got a grey bar and header. Replaced up front, what is drawn and what is
-    measured are the same colour."""
-    for section in ("domains", "roles", "bands"):
+    validate_spec rejects all of this; without it the renderer either crashed
+    or drew something other than what it measured:
+    - a domains/roles/bands/lanes table, or an entry in one, that is not an
+      object is dropped (it used to raise AttributeError);
+    - an empty colour ("", null, false, 0) is removed, so the default applies
+      (a band wrote fill="" and was painted black but measured grey);
+    - any other colour that is not #RGB or #RRGGBB becomes UNPARSED_COLOR, the
+      grey every contrast sum measures it as (a browser painted "red" as a red
+      lane tint behind a grey bar)."""
+    def warn(msg):
+        if not quiet:
+            print(f"warning: {msg}", file=sys.stderr)
+
+    for section in ("domains", "roles", "bands", "lanes"):
         entries = spec.get(section)
-        if not isinstance(entries, dict):
+        if entries is None:
             continue
-        for name, info in entries.items():
+        if not isinstance(entries, dict):
+            warn(f"{section} is not an object; ignored.")
+            spec[section] = {}
+            continue
+        for name in list(entries):
+            info = entries[name]
             if not isinstance(info, dict):
+                warn(f"{section[:-1]} {name!r} is not an object; ignored.")
+                del entries[name]
+                continue
+            if section == "lanes":
                 continue
             for field in ("color", "border"):
-                value = info.get(field)
-                if value and not _HEX_COLOR.fullmatch(str(value).strip()):
+                if field not in info:
+                    continue
+                value = info[field]
+                if not value:
+                    warn(f"{section[:-1]} {name!r} {field} {value!r} is empty; "
+                         f"the default is used.")
+                    del info[field]
+                elif not (isinstance(value, str)
+                          and _HEX_COLOR.fullmatch(value.strip())):
                     info[field] = _hex(UNPARSED_COLOR)
-                    if not quiet:
-                        print(f"warning: {section[:-1]} {name!r} {field} "
-                              f"{value!r} is not a #RRGGBB colour; drawn as "
-                              f"{info[field]}.", file=sys.stderr)
+                    warn(f"{section[:-1]} {name!r} {field} {value!r} is not a "
+                         f"#RGB or #RRGGBB colour; drawn as {info[field]}.")
 
 
-def build_svg(spec, theme_name, quiet=False):
+def build_svg(spec, theme_name, quiet=False, plates=None):
     """Lay out and draw `spec` in one fixed theme; returns the SVG lines.
 
     Fills palette colours into `spec`, so a caller building twice passes
-    copies."""
+    copies. `plates` (see legible_ink) gathers the text boxes drawn on a
+    canvas plate; pass the same set to both renders of an `auto` diagram."""
+    plates = set() if plates is None else plates
     theme = THEMES[theme_name]
-    replace_unparsed_colors(spec, quiet)
+    sanitize_unchecked(spec, quiet)
     kind_attrs = kind_attrs_for(theme)
 
     g = grid_of(spec)
@@ -1358,7 +1414,17 @@ def build_svg(spec, theme_name, quiet=False):
                 f"lane_{dname}", rect, hdr, dinfo.get("color", "#cccccc"),
                 dinfo.get("accent", theme["border"]), LANE_FILL_OPACITY,
             ))
-    append_regions(out, regions, theme["bg"])
+    # What text drawn on the canvas sits over: every region tint, in order.
+    layers = [(rect, fill, opacity) for _, rect, _, fill, _, opacity in regions]
+    append_regions(out, regions, layers, theme["bg"], plates)
+
+    def soft_text(box):
+        """ink_soft held to ACCENT_CONTRAST over the tints under `box`,
+        drawing a canvas plate first when no ink can manage it."""
+        ink, plate = legible_ink(theme["ink_soft"], box, layers, theme["bg"], plates)
+        if plate:
+            out.append(plate)
+        return ink
 
     # Group containers (hierarchy depth > 1). Drawn BEFORE blocks so the dashed
     # outline tucks behind member blocks and only shows through the gutters.
@@ -1371,11 +1437,14 @@ def build_svg(spec, theme_name, quiet=False):
             f'stroke="{theme["border"]}" stroke-width="1.2" '
             f'stroke-dasharray="{GROUP_DASH}" rx="10" data-role="region"/>'
         )
-        glabel = groups[gid].get("label") or gid
+        glabel = str(groups[gid].get("label") or gid).upper()
+        gw = text_width(glabel, 14, bold=True) + 1.2 * len(glabel)
+        ink = soft_text(text_rect_from_baseline(
+            round(gx1) + 14 + gw / 2, round(gy1) + 18, gw, 14))
         out.append(
             f'  <text x="{gx1 + 14:.0f}" y="{gy1 + 18:.0f}" font-size="14" '
             f'font-weight="600" letter-spacing="1.2" '
-            f'fill="{theme["ink_soft"]}">{esc(glabel.upper())}</text>'
+            f'fill="{ink}">{esc(glabel)}</text>'
         )
 
     for b in blocks:
@@ -1498,10 +1567,11 @@ def build_svg(spec, theme_name, quiet=False):
             out.append(f'  <circle cx="{j[0]:.1f}" cy="{j[1]:.1f}" r="{JUNCTION_R}" '
                        f'fill="{attrs["stroke"]}" data-role="junction"/>')
 
-    for eid, label, lx, ly, font, _ in label_infos:
+    for eid, label, lx, ly, font, rect in label_infos:
+        ink = soft_text(rect)
         out.append(f'  <text data-role="edge-label" data-owner="{esc(eid)}" '
                    f'x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" '
-                   f'font-size="{font}" fill="{theme["ink_soft"]}">{esc(label)}</text>')
+                   f'font-size="{font}" fill="{ink}">{esc(label)}</text>')
 
     if has_legend:
         lx = canvas_w - LEGEND_W - LEGEND_PAD_OUTER
@@ -1607,8 +1677,11 @@ def build_svg(spec, theme_name, quiet=False):
                 cur_y += LEGEND_ROW_H
 
     for i, note in enumerate(notes):
-        out.append(f'  <text x="{g["margin"]}" y="{notes_y0 + i * NOTE_STEP:.0f}" '
-                   f'font-size="13" font-style="italic" fill="{theme["ink_soft"]}" '
+        ny = round(notes_y0 + i * NOTE_STEP)
+        nw = text_width(note, 13)
+        ink = soft_text(text_rect_from_baseline(g["margin"] + nw / 2, ny, nw, 13))
+        out.append(f'  <text x="{g["margin"]}" y="{ny}" '
+                   f'font-size="13" font-style="italic" fill="{ink}" '
                    f'data-role="note">{esc(note)}</text>')
 
     out.append('</svg>')
@@ -1704,13 +1777,19 @@ def render(spec_path, out_path, theme_override=None):
         spec = json.load(f)
     theme_name = theme_name_of(spec, theme_override)
     if theme_name == "auto":
-        out = merge_auto_theme(
-            build_svg(copy.deepcopy(spec), "light"),
-            build_svg(copy.deepcopy(spec), "dark", quiet=True),
-        )
+        # A text one theme puts on a plate gets it in both; when the second
+        # render plated a box the first did not, render the first again.
+        plates = set()
+        light = build_svg(copy.deepcopy(spec), "light", plates=plates)
+        seen = set(plates)
+        dark = build_svg(copy.deepcopy(spec), "dark", quiet=True, plates=plates)
+        if plates != seen:
+            light = build_svg(copy.deepcopy(spec), "light", quiet=True, plates=plates)
+        out = merge_auto_theme(light, dark)
     else:
         out = build_svg(spec, theme_name)
-    with open(out_path, "w", encoding="utf-8") as f:
+    # LF on every OS, so a sample rendered on Windows matches the tracked one.
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out))
     print(f"Wrote {out_path}: {len(spec['blocks'])} blocks, {len(spec['edges'])} edges, "
           f"{len(spec.get('domains') or {})} domains, theme={theme_name}")

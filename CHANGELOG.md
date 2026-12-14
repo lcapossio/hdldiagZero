@@ -23,11 +23,13 @@ reader had two colour keys to decode and every block was drawn equally loud.
   AXI-Stream an open chevron. TileLink keeps AXI-MM's filled head, so a
   TileLink edge without a `label` of its own is now labelled `TL 32b` (or
   `TL` with no width) rather than `32b` (or nothing). A width that already
-  names its bus as a whole word keeps no extra prefix: `64b AXI-Stream`,
-  `32b TileLink` and `I TL-UL` stay as written, while `TLB miss` and
-  `AXI-SG 64b` name no bus and get one. Sideband wires are soft ink: `cdc` dashed, `control` dotted (it was
-  dashed, and only hue told it apart from `cdc`), `generic` thin. Wire labels
-  are soft ink. Stroke widths and marker sizes are unchanged, so the
+  names its bus keeps no extra prefix: `64b AXI-Stream`, `32b TileLink`,
+  `I TL-UL`, `TL32b` and `AXI-MM-64b` stay as written, while `TLB miss` and,
+  on an AXI-Stream edge, `AXI-SG 64b` name no bus and get one. Sideband
+  wires are soft ink: `cdc` dashed, `control` dotted (it was dashed, and only
+  hue told it apart from `cdc`), `generic` thin. Wire labels are soft ink,
+  lightened or darkened where a lane or band tint under them needs it.
+  Stroke widths and marker sizes are unchanged, so the
   validator's stub rule reads every diagram as before.
 - Lanes and bands keep their tint, with a solid hairline edge in place of the
   dashed one. The header takes the domain accent, checked against the tint it
@@ -43,22 +45,29 @@ reader had two colour keys to decode and every block was drawn equally loud.
   yellow (1.2:1 on white) and pale role tints come out as clear hues, not
   grey. A domain given only a `border` tints its lane in that hue too. Every
   lane and band is drawn before any header, so none covers another's header,
-  and each header is checked against every blend of canvas and tints under
-  it, stacked bands included.
-  `tests.py` reads text, bars, swatches and headers from rendered output.
+  and each header, wire label, group label and note is held to 4.5:1 against
+  every blend of canvas and tints under it, stacked bands included. Where
+  those blends straddle mid-grey and no ink clears them all (a header running
+  off a stack of dark bands), the text sits on a small plate in the canvas
+  colour, in both themes of an `auto` diagram. `tests.py` samples every rendered text over whatever it is drawn
+  on, and reads bars and swatches from rendered output.
 - Domain bars stay clear of labels: `validate_spec.py` rejects a label that
   would come within 2px of its block's own bar (a short block with
   `cdc_side` top/bottom is the usual case), and `validate.py` reports
   `ACCENT_TEXT` for a label touching its bar and `ACCENT_SIZE` for a bar with
   no size. On a small block the bar keeps half the edge's length instead of
-  going negative. Every clocked block has a left bar, so a label now needs
-  the block 16px wider than its text instead of 12px: a label within 4px of
-  the old limit is rejected (none in the corpus below is). Both validators
+  going negative. A block with a left or right bar (any clocked block,
+  except a crossing with `cdc_side` top/bottom) now needs to be 16px wider
+  than its label instead of 12px: a label within 4px of the old limit is
+  rejected (none in the corpus below is). Both validators
   measure a label at least 0.6em wide, so they agree on one-letter labels.
-- Colour maths reads `#RGB` as well as `#RRGGBB`; under `--skip-spec-check`
-  any other colour form (`red`) is drawn and measured as neutral grey, with a
-  warning, rather than stopping the render or tinting a lane red behind a
-  grey bar.
+- Colour maths reads `#RGB` as well as `#RRGGBB`. Under `--skip-spec-check`,
+  with a warning each: any other colour form (`red`) on a domain, role or
+  band is drawn and measured as neutral grey, rather than tinting a lane red
+  behind a grey bar; an empty colour takes the default; and a domain, role,
+  band or lane that is not an object is ignored instead of crashing.
+- `render.py` writes LF line endings on every OS, so a sample rendered on
+  Windows matches the tracked one.
 
 Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
 rendered in both themes, block rectangles, wire paths and canvas sizes are
