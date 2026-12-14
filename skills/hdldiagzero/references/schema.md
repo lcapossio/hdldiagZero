@@ -188,8 +188,14 @@ A CPU reading memory is `cpu -> mem`. Use `dir: "both"` when the link is
 genuinely symmetric, and two edges when request and response deserve separate
 labels.
 
-The kind prefix is not repeated if you already wrote it: `kind: "axi-mm"` with
-`width: "AXI-MM 64b"` renders `AXI-MM 64b`, not `AXI-MM AXI-MM 64b`.
+The kind prefix is not added when `width` already names the bus as a whole
+word: `kind: "axi-mm"` with `width: "AXI-MM 64b"` renders `AXI-MM 64b`, not
+`AXI-MM AXI-MM 64b`, and `64b AXI-Stream` or `32b TileLink` stay as written.
+The names recognised are `AXI-MM`, `AXI`, `AXI3`, `AXI4`, `AXI4-MM`,
+`AXI-Full`, `AXI4-Full`; `AXI-S`, `AXI-Stream`, `AXI4-Stream`, `AXI4S`,
+`AXIS`; `AXI-L`, `AXI-Lite`, `AXI4-Lite`; `TL`, `TileLink`, `TL-UL`, `TL-UH`,
+`TL-C`; and `CDC`, in any case. A hyphen is part of a word, so `TLB miss` or
+`AXI-SG 64b` names no bus and is prefixed (`TL TLB miss`).
 
 Two edges may share the same `(from, to)` pair - a request bus and its response
 bus are two wires. The renderer suffixes the second SVG id (`...-2`).

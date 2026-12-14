@@ -20,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-from geometry import rects_overlap, text_rect_from_baseline, text_width
+from geometry import rects_overlap, text_box_width, text_rect_from_baseline
 from gridmodel import (
     ACCENT_LABEL_GAP,
     accent_bar_rect,
@@ -772,7 +772,7 @@ def _check_block_geometry(spec):
         x1, _, x2, _ = rects[b["id"]]
         avail = (x2 - x1) - LABEL_FIT_PAD
         for text, font, bold, mono in block_label_layout(b):
-            w = text_width(text, font, bold=bold, mono=mono)
+            w = text_box_width(text, font, bold=bold, mono=mono)
             if w > avail:
                 errors.append(
                     f"block '{b['id']}': label {text!r} needs {w:.0f}px but the "
@@ -791,7 +791,7 @@ def _check_block_geometry(spec):
             continue
         x, y, w, h = block_rect(g, b)
         for text, font, bold, mono, cx, base in block_label_rows(b, x, y, w, h):
-            tw = text_width(text, font, bold=bold, mono=mono)
+            tw = text_box_width(text, font, bold=bold, mono=mono)
             box = text_rect_from_baseline(cx, base, tw, font)
             for side in sides:
                 bx, by, bw, bh = accent_bar_rect(x, y, w, h, side)

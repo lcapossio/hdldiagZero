@@ -987,6 +987,49 @@ def test_cdc_side_places_accent_bars() -> None:
             run([PY, VALIDATE, str(out)], label=f"cdc-sides-validate-{theme}")
 
 
+def _region_header_contrast(root, bg: str) -> list:
+    """(text, ink, worst ground, ratio) for every region header in an SVG.
+
+    Measured as drawn, independently of the renderer's own sums: the header
+    box is sampled every pixel, and at each sample the canvas is blended with
+    every region rect reaching it, in document order. A region drawn after
+    the header covers it, so its tint goes over the ink as well."""
+    geometry = _skill_module("geometry")
+    render = _skill_module("render")
+    items = list(root.iter())
+    regions = [(i, e) for i, e in enumerate(items)
+               if _localname(e.tag) == "rect" and e.get("data-role") == "region"
+               and e.get("fill") not in (None, "none")]
+    corners = {(round(float(r.get("x"))) + 14, round(float(r.get("y"))) + 18)
+               for _j, r in regions}
+    out = []
+    for i, e in enumerate(items):
+        if (_localname(e.tag) != "text" or e.get("letter-spacing") is None
+                or (round(float(e.get("x"))), round(float(e.get("y")))) not in corners):
+            continue
+        x, y, text = float(e.get("x")), float(e.get("y")), e.text or ""
+        w = (geometry.text_width(text, 13, bold=True)
+             + float(e.get("letter-spacing")) * len(text))
+        worst = None
+        for sx in range(int(x), int(x + w) + 1):
+            for sy in range(int(y - 13 * 0.85), int(y + 13 * 0.15) + 1):
+                ground, ink = bg, e.get("fill")
+                for j, r in regions:
+                    rx, ry = float(r.get("x")), float(r.get("y"))
+                    if not (rx <= sx + 0.5 <= rx + float(r.get("width"))
+                            and ry <= sy + 0.5 <= ry + float(r.get("height"))):
+                        continue
+                    op = float(r.get("fill-opacity"))
+                    ground = render.mix_hex(ground, r.get("fill"), op)
+                    if j > i:
+                        ink = render.mix_hex(ink, r.get("fill"), op)
+                ratio = render.contrast_ratio(ink, ground)
+                if worst is None or ratio < worst[3]:
+                    worst = (text, e.get("fill"), ground, ratio)
+        out.append(worst)
+    return out
+
+
 def test_style_meets_contrast() -> None:
     """Every colour the renderer draws against the card or canvas clears WCAG
     AA - accents, legend swatches, region headers, every text and the wires -
@@ -1006,11 +1049,16 @@ def test_style_meets_contrast() -> None:
             },
             "lanes": {"auto": {"rows": [0]}, "yellow": {"rows": [1]},
                       "navy": {"rows": [2]}},
-            # A dark band under the yellow lane's header: the header must
-            # read on the band as well as on the bare canvas.
-            "bands": {"under": {"rows": [1], "color": "#334155", "label": ""}},
+            # Regions stack under headers: two dark bands under the yellow
+            # lane's header, a yellow column band whose own header sits
+            # inside the first lane, and a black band under that header.
+            "bands": {"under": {"rows": [1], "color": "#334155", "label": ""},
+                      "stack": {"rows": [0, 1], "color": "#000000", "label": ""},
+                      "back": {"cols": [1], "color": "#FFEB3B",
+                               "border": "#FFEB3B", "label": "Back end"}},
             "blocks": [
                 {"id": "a", "domain": "auto", "row": 0, "col": 0},
+                {"id": "a2", "domain": "auto", "row": 0, "col": 1},
                 {"id": "y", "domain": "yellow", "row": 1, "col": 0},
                 {"id": "n", "domain": "navy", "domain_b": "pair", "row": 2, "col": 0},
             ],
@@ -1040,8 +1088,8 @@ def test_style_meets_contrast() -> None:
                                     f"{cr(fg, bg):.2f}:1, needs {need}:1")
             bars = _accent_bars(out)
             fills = [f for v in bars.values() for _s, f, *_ in v]
-            if len(fills) != 4:
-                FAILURES.append(f"[contrast] {theme}: expected 4 accent bars, got {fills}")
+            if len(fills) != 5:
+                FAILURES.append(f"[contrast] {theme}: expected 5 accent bars, got {fills}")
             for f in fills:
                 if cr(f, t["card"]) < 4.5:
                     FAILURES.append(f"[contrast] {theme} accent {f} is "
@@ -1068,29 +1116,14 @@ def test_style_meets_contrast() -> None:
                         FAILURES.append(f"[contrast] {theme} text {e.text!r} "
                                         f"{e.get('fill')} is "
                                         f"{cr(e.get('fill'), ground):.2f}:1 on {ground}")
-            band = next((e for e in root.iter() if e.get("id") == "band_under"), None)
-            for lane in (e for e in root.iter()
-                         if _localname(e.tag) == "rect"
-                         and (e.get("id") or "").startswith("lane_")):
-                grounds = [t["bg"]]
-                if lane.get("id") == "lane_yellow" and band is not None:
-                    grounds.append(render.mix_hex(t["bg"], band.get("fill"),
-                                                  float(band.get("fill-opacity"))))
-                header = next(
-                    (e for e in root.iter() if _localname(e.tag) == "text"
-                     and e.get("x") == str(int(float(lane.get("x")) + 14))
-                     and e.get("y") == str(int(float(lane.get("y")) + 18))), None)
-                if header is None:
-                    FAILURES.append(f"[contrast] {theme} {lane.get('id')}: no header")
-                    continue
-                for under in grounds:
-                    ground = render.mix_hex(under, lane.get("fill"),
-                                            float(lane.get("fill-opacity")))
-                    if cr(header.get("fill"), ground) < 4.5:
-                        FAILURES.append(f"[contrast] {theme} {lane.get('id')} header "
-                                        f"{header.get('fill')} is "
-                                        f"{cr(header.get('fill'), ground):.2f}:1 on "
-                                        f"its tint over {under}")
+            headers = _region_header_contrast(root, t["bg"])
+            if len(headers) != 4:
+                FAILURES.append(f"[contrast] {theme}: expected 4 region headers, "
+                                f"got {[h for h, *_ in headers]}")
+            for text, ink, ground, ratio in headers:
+                if ratio < 4.5:
+                    FAILURES.append(f"[contrast] {theme} region header {text!r} "
+                                    f"{ink} is {ratio:.2f}:1 on {ground}")
             run([PY, VALIDATE, str(out)], label=f"contrast-validate-{theme}")
 
 
@@ -1200,6 +1233,24 @@ def test_accent_bar_geometry() -> None:
             FAILURES.append("[accent-short-spec] no bar/label collision reported: "
                             f"{(proc.stdout + proc.stderr).strip()[:300]}")
 
+        # A label that just fits the block (LABEL_FIT_PAD) still reaches the
+        # left bar, which sits inside that padding.
+        gridmodel = _skill_module("gridmodel")
+        geometry = _skill_module("geometry")
+        wide = {"id": "wide", "label": "M" * 13, "domain": "a", "row": 0, "col": 0}
+        (_t, font, bold, mono), = gridmodel.block_label_layout(wide)
+        wide["w"] = math.ceil(geometry.text_box_width(wide["label"], font, bold=bold,
+                                                      mono=mono) + 12)
+        wide_path = tmp / "wide.json"
+        wide_path.write_text(json.dumps({"domains": {"a": {}}, "blocks": [wide],
+                                         "edges": []}), encoding="utf-8")
+        proc = run([PY, VALIDATE_SPEC, str(wide_path)], expect_rc=1,
+                   label="accent-wide-spec")
+        said = proc.stdout + proc.stderr
+        if "domain bar on its left edge" not in said or "but the block is only" in said:
+            FAILURES.append("[accent-wide-spec] a label at the fit limit was not "
+                            f"stopped by the left bar alone: {said.strip()[:300]}")
+
         plain = {"domains": {"a": {}},
                  "blocks": [{"id": "blk", "label": "block", "domain": "a",
                              "row": 0, "col": 0}],
@@ -1235,7 +1286,9 @@ def test_accent_bar_geometry() -> None:
 def test_bus_kinds_distinct() -> None:
     """With no hue on wires, the head tells the buses apart: AXI-MM solid,
     AXI-Lite an open triangle, AXI-Stream an open chevron. TileLink shares
-    AXI-MM's head, so a TileLink edge given only a width is labelled TL."""
+    AXI-MM's head, so a TileLink edge given only a width is labelled TL. A
+    width that already names its bus as a whole word keeps no extra prefix;
+    one that only starts with the same letters ("TLB", "AXI-SG") does."""
     render = _skill_module("render")
     with _tmpdir() as tmp:
         tmp = Path(tmp)
@@ -1253,6 +1306,10 @@ def test_bus_kinds_distinct() -> None:
                 {"from": "s4", "to": "d4", "kind": "tilelink", "width": "TL-UL 32b"},
                 {"from": "d4", "to": "s4", "kind": "tilelink", "width": "I TL-UL"},
                 {"from": "d3", "to": "s3", "kind": "tilelink", "width": "CTL 8b"},
+                {"from": "d2", "to": "s2", "kind": "axi-stream", "width": "64b AXI-Stream"},
+                {"from": "d1", "to": "s1", "kind": "axi-lite", "width": "AXI-SG 64b"},
+                {"from": "d0", "to": "s0", "kind": "tilelink", "width": "32b TileLink"},
+                {"from": "s3", "to": "d4", "kind": "tilelink", "width": "TLB miss"},
             ],
         }
         spec_path = tmp / "kinds.json"
@@ -1277,15 +1334,72 @@ def test_bus_kinds_distinct() -> None:
             if drawn["axi-stream"] and drawn["axi-stream"][1] != "none":
                 FAILURES.append(f"[kinds] {theme}: AXI-Stream head is not open: "
                                 f"{drawn['axi-stream']}")
+            # Every head's tip, stroke included, lands on refX - the wire's
+            # end on the block edge - so no head stops short and leaves a
+            # stub of wire showing, and none pokes into the block. A stroked
+            # head joins round, or a miter would overshoot the tip.
+            for m in root.iter():
+                if _localname(m.tag) != "marker":
+                    continue
+                p = next(c for c in m.iter() if _localname(c.tag) == "path")
+                xs = [float(v) for v in re.findall(r"[ML]\s*(-?[\d.]+)\s*,", p.get("d"))]
+                stroke = float(p.get("stroke-width", 0)) if p.get("stroke") else 0.0
+                tip = max(xs) + stroke / 2
+                if abs(tip - float(m.get("refX"))) > 0.05:
+                    FAILURES.append(f"[kinds] {theme}: {m.get('id')} tip at {tip:.2f}, "
+                                    f"wire ends at {m.get('refX')}")
+                if stroke and p.get("stroke-linejoin") != "round":
+                    FAILURES.append(f"[kinds] {theme}: {m.get('id')} stroked head "
+                                    "without a round join")
             texts = [e.text for e in root.iter() if e.get("data-role") == "edge-label"]
-            for want in ("TL 32b", "TL-UL 32b", "I TL-UL", "TL CTL 8b", "AXI-S 32b"):
+            for want in ("TL 32b", "TL-UL 32b", "I TL-UL", "TL CTL 8b", "AXI-S 32b",
+                         "64b AXI-Stream", "AXI-L AXI-SG 64b", "32b TileLink",
+                         "TL TLB miss"):
                 if want not in texts:
                     FAILURES.append(f"[kinds] {theme}: no {want!r} label in {texts}")
 
 
+def test_validators_agree_on_narrow_labels() -> None:
+    """validate_spec and validate.py box a label at the same width, so a
+    one-glyph label in a narrow crossing block that validate_spec accepts is
+    not then flagged by validate.py: "i" is narrower than the minimum box both
+    use. (validate.py allows 1px for rounding, so near the limit it may pass
+    what validate_spec rejects; the other way round is the bug.)"""
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        verdicts = {}
+        for w in (22, 24, 26, 28, 30):
+            spec = {"legend": False,
+                    "domains": {"a": {"color": "#42A5F5"}, "b": {"color": "#66BB6A"}},
+                    "blocks": [{"id": "n", "label": "i", "domain": "a",
+                                "domain_b": "b", "w": w, "row": 0, "col": 0}],
+                    "edges": []}
+            spec_path = tmp / f"narrow{w}.json"
+            out = tmp / f"narrow{w}.svg"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            spec_ok = subprocess.run([PY, VALIDATE_SPEC, str(spec_path)],
+                                     capture_output=True, text=True, check=False).returncode == 0
+            run([PY, RENDER, "--skip-spec-check", str(spec_path), str(out)],
+                label=f"narrow-render-{w}")
+            if not out.is_file():
+                continue
+            proc = subprocess.run([PY, VALIDATE, str(out)], capture_output=True, text=True,
+                                  check=False)
+            svg_ok = "ACCENT_TEXT" not in proc.stdout
+            verdicts[w] = (spec_ok, svg_ok)
+            if spec_ok and not svg_ok:
+                FAILURES.append(f"[narrow] w={w}: validate_spec "
+                                f"{'passes' if spec_ok else 'rejects'} the label, "
+                                f"validate.py {'passes' if svg_ok else 'flags'} it")
+        if {(True, True), (False, False)} - set(verdicts.values()):
+            FAILURES.append(f"[narrow] widths 22..30 did not straddle the limit: {verdicts}")
+
+
 def test_short_hex_skip_spec_check() -> None:
     """--skip-spec-check lets a #RGB colour reach the renderer; it renders,
-    and the accent is that colour expanded, not a crash."""
+    and the accent is that colour expanded, not a crash. A named colour
+    ("red") is drawn as the same grey it is measured as, so its lane tint and
+    its bar agree instead of a red lane carrying a grey bar."""
     with _tmpdir() as tmp:
         tmp = Path(tmp)
         spec = {"domains": {"a": {"color": "#c00"}},
@@ -1300,6 +1414,29 @@ def test_short_hex_skip_spec_check() -> None:
             fills = [f for v in _accent_bars(out).values() for _s, f, *_ in v]
             if fills != ["#cc0000"]:
                 FAILURES.append(f"[short-hex] accent {fills}, want ['#cc0000']")
+
+        render = _skill_module("render")
+        named = {"domains": {"r": {"color": "red"}},
+                 "lanes": {"r": {"rows": [0]}},
+                 "blocks": [{"id": "x", "domain": "r", "row": 0, "col": 0}],
+                 "edges": []}
+        named_path = tmp / "named.json"
+        named_svg = tmp / "named.svg"
+        named_path.write_text(json.dumps(named), encoding="utf-8")
+        proc = run([PY, RENDER, "--skip-spec-check", str(named_path), str(named_svg)],
+                   label="named-colour-render")
+        if "'red' is not a #RRGGBB colour" not in proc.stderr:
+            FAILURES.append(f"[named-colour] no warning: {proc.stderr.strip()[:300]}")
+        if named_svg.is_file():
+            grey = render._hex(render.UNPARSED_COLOR)
+            root = ET.parse(named_svg).getroot()
+            lane = next((e.get("fill") for e in root.iter() if e.get("id") == "lane_r"),
+                        None)
+            bars = [f for v in _accent_bars(named_svg).values() for _s, f, *_ in v]
+            if lane != grey or bars != [render.ensure_contrast(grey,
+                                                               render.THEMES["light"]["card"])]:
+                FAILURES.append(f"[named-colour] lane {lane}, bars {bars}: want the "
+                                f"lane and bar both drawn from {grey}")
 
 
 def test_multiline_block_labels_render() -> None:
@@ -4330,6 +4467,7 @@ def main() -> int:
     test_accent_bar_geometry()
     test_bus_kinds_distinct()
     test_short_hex_skip_spec_check()
+    test_validators_agree_on_narrow_labels()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

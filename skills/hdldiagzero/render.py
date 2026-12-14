@@ -54,7 +54,6 @@ from gridmodel import (
     block_label_rows,
     block_rect,
     grid_of,
-    rect_gap,
 )
 from routing import MIN_END_SEGMENT, Lattice, route_all_edges, short_end
 
@@ -188,6 +187,27 @@ KIND_PREFIXES = {
     "control":    "",
     "generic":    "",
 }
+
+# Names that already say which bus an edge is. When `width` holds one as a
+# whole word the kind prefix is not added again: "64b AXI-Stream" stays as
+# written. A hyphen joins a word, so "TL-UL" is named here rather than found
+# inside, and neither "TLB" nor "AXI-SG" reads as a bus name.
+KIND_NAMES = {
+    "axi-mm":     ("AXI-MM", "AXI4-MM", "AXI", "AXI3", "AXI4",
+                   "AXI-Full", "AXI4-Full"),
+    "axi-stream": ("AXI-S", "AXI-Stream", "AXI4-Stream", "AXI4S", "AXIS"),
+    "axi-lite":   ("AXI-L", "AXI-Lite", "AXI4-Lite"),
+    "tilelink":   ("TL", "TileLink", "TL-UL", "TL-UH", "TL-C"),
+    "cdc":        ("CDC",),
+}
+
+
+def names_bus(width, kind):
+    """True when `width` already names the bus of `kind` as a whole word."""
+    return any(
+        re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])",
+                  width, re.IGNORECASE)
+        for name in KIND_NAMES.get(kind, ()))
 
 
 def kind_attrs_for(theme):
@@ -472,10 +492,9 @@ def edge_label(e):
     A string `label` wins outright - it is what an author reaches for first,
     and silently ignoring it (or rejecting the spec) is the single most likely
     first-attempt failure. Otherwise the kind prefix is prepended to `width`,
-    except when the author already wrote the prefix themselves: "AXI-MM 64b"
-    used to render as "AXI-MM AXI-MM 64b". The prefix counts as written when
-    the width starts with it or holds it as a word ("I TL-UL" names
-    TileLink; "CTL 8b" does not).
+    except when the width already names the bus (KIND_NAMES): "AXI-MM 64b"
+    used to render as "AXI-MM AXI-MM 64b". "I TL-UL" and "32b TileLink" name
+    TileLink; "CTL 8b" and "TLB miss" do not.
     """
     explicit = e.get("label")
     if isinstance(explicit, str) and explicit.strip():
@@ -489,11 +508,7 @@ def edge_label(e):
         width = f"{width}b"
     width = str(width).strip()
     if prefix and width:
-        written = re.search(rf"(?<![A-Za-z0-9]){re.escape(prefix)}(?![A-Za-z0-9])",
-                            width, re.IGNORECASE)
-        if width.upper().startswith(prefix.upper()) or written:
-            return width
-        return f"{prefix} {width}"
+        return width if names_bus(width, kind) else f"{prefix} {width}"
     return prefix or width or ""
 
 
@@ -696,26 +711,70 @@ def region_rect(info, g, content_y0, grid_w, canvas_w, regions_h, span_canvas_w)
     return x1, y1, x2, y2
 
 
-def append_region(out, rid, rect, label, fill, border, opacity, grounds):
-    """A tinted band behind blocks with a hairline edge and a header.
+REGION_HEADER_FONT = 13
+REGION_HEADER_TRACKING = 0.4  # letter-spacing, px per glyph
+REGION_HEADER_DX, REGION_HEADER_DY = 14, 18
 
-    The header is drawn on the tint, so its colour is held to ACCENT_CONTRAST
-    against the tint blended over each of `grounds`: the canvas, plus any
-    region already drawn under the header."""
-    x1, y1, x2, y2 = rect
-    out.append(
-        f'  <rect id="{esc(rid)}" x="{x1:.0f}" y="{y1:.0f}" '
-        f'width="{x2 - x1:.0f}" height="{y2 - y1:.0f}" '
-        f'fill="{fill}" fill-opacity="{opacity}" '
-        f'stroke="{border}" stroke-opacity="{REGION_EDGE_OPACITY}" '
-        f'stroke-width="1" rx="10" data-role="region"/>'
-    )
-    if label:
-        header = ensure_contrast_all(
-            border, [mix_hex(ground, fill, opacity) for ground in grounds])
+
+def region_header_box(rect, label):
+    """Box the header of the region at `rect` covers, letter-spacing included."""
+    label = str(label)
+    hx, hy = rect[0] + REGION_HEADER_DX, rect[1] + REGION_HEADER_DY
+    w = (text_width(label, REGION_HEADER_FONT, bold=True)
+         + REGION_HEADER_TRACKING * len(label))
+    return text_rect_from_baseline(hx + w / 2, hy, w, REGION_HEADER_FONT)
+
+
+def region_grounds(box, layers, bg):
+    """Every colour that can show under `box`: the canvas with each region
+    tint in `layers` ((rect, fill, opacity), drawing order) blended over it
+    where its rect reaches. The box is cut along every rect edge inside it
+    and each piece is blended separately, so stacked regions are measured
+    as the pixels they make, not one tint at a time."""
+    bx1, by1, bx2, by2 = box
+    xs = sorted({bx1, bx2} | {v for r, _, _ in layers for v in (r[0], r[2])
+                              if bx1 < v < bx2})
+    ys = sorted({by1, by2} | {v for r, _, _ in layers for v in (r[1], r[3])
+                              if by1 < v < by2})
+    grounds = []
+    for xa, xb in itertools.pairwise(xs):
+        for ya, yb in itertools.pairwise(ys):
+            mx, my = (xa + xb) / 2, (ya + yb) / 2
+            ground = bg
+            for (x1, y1, x2, y2), fill, opacity in layers:
+                if x1 <= mx <= x2 and y1 <= my <= y2:
+                    ground = mix_hex(ground, fill, opacity)
+            if ground not in grounds:
+                grounds.append(ground)
+    return grounds
+
+
+def append_regions(out, regions, bg):
+    """Tinted bands behind blocks, each with a hairline edge and a header.
+
+    `regions` is (id, rect, label, fill, border, opacity) in drawing order.
+    Every rect goes down before any header, so no region covers another's
+    header; each header is then held to ACCENT_CONTRAST against every
+    blend of canvas and tints under its box."""
+    for rid, (x1, y1, x2, y2), _, fill, border, opacity in regions:
         out.append(
-            f'  <text x="{x1 + 14:.0f}" y="{y1 + 18:.0f}" '
-            f'font-size="13" font-weight="600" letter-spacing="0.4" '
+            f'  <rect id="{esc(rid)}" x="{x1:.0f}" y="{y1:.0f}" '
+            f'width="{x2 - x1:.0f}" height="{y2 - y1:.0f}" '
+            f'fill="{fill}" fill-opacity="{opacity}" '
+            f'stroke="{border}" stroke-opacity="{REGION_EDGE_OPACITY}" '
+            f'stroke-width="1" rx="10" data-role="region"/>'
+        )
+    layers = [(rect, fill, opacity) for _, rect, _, fill, _, opacity in regions]
+    for _, rect, label, _, border, _ in regions:
+        if not label:
+            continue
+        grounds = region_grounds(region_header_box(rect, label), layers, bg)
+        header = ensure_contrast_all(border, grounds)
+        out.append(
+            f'  <text x="{rect[0] + REGION_HEADER_DX:.0f}" '
+            f'y="{rect[1] + REGION_HEADER_DY:.0f}" '
+            f'font-size="{REGION_HEADER_FONT}" font-weight="600" '
+            f'letter-spacing="{REGION_HEADER_TRACKING}" '
             f'fill="{header}">{esc(label)}</text>'
         )
 
@@ -810,12 +869,39 @@ def domain_accent(info, theme):
     return ensure_contrast(base, theme["card"])
 
 
+def replace_unparsed_colors(spec, quiet=False):
+    """Swap every domain, role and band colour that is not #RGB or #RRGGBB
+    for UNPARSED_COLOR, in place.
+
+    validate_spec rejects such a colour, but --skip-spec-check lets one
+    through. Written as-is, a browser would paint a named colour ("red") as
+    the lane tint while every contrast sum measured it as grey, so a red lane
+    got a grey bar and header. Replaced up front, what is drawn and what is
+    measured are the same colour."""
+    for section in ("domains", "roles", "bands"):
+        entries = spec.get(section)
+        if not isinstance(entries, dict):
+            continue
+        for name, info in entries.items():
+            if not isinstance(info, dict):
+                continue
+            for field in ("color", "border"):
+                value = info.get(field)
+                if value and not _HEX_COLOR.fullmatch(str(value).strip()):
+                    info[field] = _hex(UNPARSED_COLOR)
+                    if not quiet:
+                        print(f"warning: {section[:-1]} {name!r} {field} "
+                              f"{value!r} is not a #RRGGBB colour; drawn as "
+                              f"{info[field]}.", file=sys.stderr)
+
+
 def build_svg(spec, theme_name, quiet=False):
     """Lay out and draw `spec` in one fixed theme; returns the SVG lines.
 
     Fills palette colours into `spec`, so a caller building twice passes
     copies."""
     theme = THEMES[theme_name]
+    replace_unparsed_colors(spec, quiet)
     kind_attrs = kind_attrs_for(theme)
 
     g = grid_of(spec)
@@ -1240,7 +1326,7 @@ def build_svg(spec, theme_name, quiet=False):
     # Background regions. Bands and lanes share geometry; lanes are just
     # domain-colored regions with a generated domain label.
     spec_bands = spec.get("bands") or {}
-    band_grounds = []   # (rect, tinted ground) for each band drawn
+    regions = []
     if isinstance(spec_bands, dict) and spec_bands:
         for bid, info in spec_bands.items():
             rect = region_rect(
@@ -1249,14 +1335,11 @@ def build_svg(spec, theme_name, quiet=False):
             )
             if rect is None:
                 continue
-            fill = info.get("color", "#64748b")
-            border = info.get("border", theme["ink_soft"])
-            label = info.get("label", bid)
-            append_region(
-                out, f"band_{bid}", rect, label, fill, border,
-                BAND_FILL_OPACITY, [theme["bg"]],
-            )
-            band_grounds.append((rect, mix_hex(theme["bg"], fill, BAND_FILL_OPACITY)))
+            regions.append((
+                f"band_{bid}", rect, info.get("label", bid),
+                info.get("color", "#64748b"),
+                info.get("border", theme["ink_soft"]), BAND_FILL_OPACITY,
+            ))
 
     spec_lanes = spec.get("lanes") or {}
     if isinstance(spec_lanes, dict) and spec_lanes:
@@ -1268,23 +1351,14 @@ def build_svg(spec, theme_name, quiet=False):
             if rect is None:
                 continue
             dinfo = domains.get(dname, {})
-            fill = dinfo.get("color", "#cccccc")
-            border = dinfo.get("accent", theme["border"])
             freq = dinfo.get("freq_mhz")
             hdr = (f'{dname} domain  {freq} MHz'
                    if freq is not None else f'{dname} domain')
-            # The header may sit on a band as well as on the canvas.
-            hx, hy = rect[0] + 14, rect[1] + 18
-            header_box = text_rect_from_baseline(
-                hx + text_width(hdr, 13, bold=True) / 2, hy,
-                text_width(hdr, 13, bold=True), 13)
-            grounds = [theme["bg"]] + [
-                ground for brect, ground in band_grounds
-                if rect_gap(brect, header_box) < 0]
-            append_region(
-                out, f"lane_{dname}", rect, hdr, fill, border,
-                LANE_FILL_OPACITY, grounds,
-            )
+            regions.append((
+                f"lane_{dname}", rect, hdr, dinfo.get("color", "#cccccc"),
+                dinfo.get("accent", theme["border"]), LANE_FILL_OPACITY,
+            ))
+    append_regions(out, regions, theme["bg"])
 
     # Group containers (hierarchy depth > 1). Drawn BEFORE blocks so the dashed
     # outline tucks behind member blocks and only shows through the gutters.

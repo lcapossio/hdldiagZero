@@ -46,9 +46,13 @@ before calling the renderer.
 - Every block label row must fit inside the block at the size it will be
   drawn. Split long text with `lines`, shorten it, or widen the block.
 - Every block label row must keep 2px from the block's own domain bars. A
-  left/right bar costs a label at the width limit nothing extra in practice,
-  but a crossing with `cdc_side` `top` / `bottom` puts a bar above and below
-  the text: a short block needs more `h`, or a left/right `cdc_side`.
+  left/right bar sits 2-6px inside the edge, so a label on a clocked block
+  needs the block 16px wider than the text, not the 12px the fit rule alone
+  asks: within 4px of that limit, shorten the label or widen the block. A
+  crossing with `cdc_side` `top` / `bottom` puts a bar above and below the
+  text: a short block needs more `h`, or a left/right `cdc_side`. A label is
+  measured at least 0.6em wide here and in `validate.py`, so the two agree on
+  a one-letter label in a narrow crossing block.
 - `label` and `sublabel` are strings if present. `lines`, when present, is a
   non-empty list of strings and becomes the complete rendered block text;
   `label` / `sublabel` are ignored.

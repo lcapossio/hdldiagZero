@@ -13,9 +13,9 @@
   <rect width="2339" height="758" fill="#ffffff" id="_canvas_bg"/>
   <text x="1033.5" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#0f172a" letter-spacing="0.2">OpenTitan Earl Grey SoC sample (depth 2)</text>
   <rect id="band_core_bus" x="10" y="36" width="2047" height="223" fill="#DBEAFE" fill-opacity="0.1" stroke="#2563EB" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
-  <text x="24" y="54" font-size="13" font-weight="600" letter-spacing="0.4" fill="#2563eb">core + bus fabric</text>
   <rect id="band_secure_services" x="10" y="214" width="2047" height="312" fill="#FEE2E2" fill-opacity="0.1" stroke="#B91C1C" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
   <rect id="band_peripheral_aon" x="10" y="570" width="2047" height="134" fill="#FEF3C7" fill-opacity="0.1" stroke="#B45309" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
+  <text x="24" y="54" font-size="13" font-weight="600" letter-spacing="0.4" fill="#2563eb">core + bus fabric</text>
   <rect id="group_rv_core_ibex" x="641" y="38" width="631" height="189" fill="none" stroke="#7b8798" stroke-width="1.2" stroke-dasharray="6,4" rx="10" data-role="region"/>
   <text x="655" y="56" font-size="14" font-weight="600" letter-spacing="1.2" fill="#334155">RV_CORE_IBEX HIERARCHY</text>
   <rect id="group_secure_services" x="20" y="216" width="1632" height="310" fill="none" stroke="#7b8798" stroke-width="1.2" stroke-dasharray="6,4" rx="10" data-role="region"/>

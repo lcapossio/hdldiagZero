@@ -20,9 +20,12 @@ reader had two colour keys to decode and every block was drawn equally loud.
 - Wires are neutral ink. Buses (`axi-mm`, `axi-stream`, `tilelink`,
   `axi-lite`) are heavy and told apart by the head, since an explicit
   `label` drops the protocol prefix: AXI-Lite has an open triangle and
-  AXI-Stream an open chevron. TileLink keeps AXI-MM's filled head, and a
-  TileLink edge given only a width is now labelled `TL 32b` rather than
-  `32b`. Sideband wires are soft ink: `cdc` dashed, `control` dotted (it was
+  AXI-Stream an open chevron. TileLink keeps AXI-MM's filled head, so a
+  TileLink edge without a `label` of its own is now labelled `TL 32b` (or
+  `TL` with no width) rather than `32b` (or nothing). A width that already
+  names its bus as a whole word keeps no extra prefix: `64b AXI-Stream`,
+  `32b TileLink` and `I TL-UL` stay as written, while `TLB miss` and
+  `AXI-SG 64b` name no bus and get one. Sideband wires are soft ink: `cdc` dashed, `control` dotted (it was
   dashed, and only hue told it apart from `cdc`), `generic` thin. Wire labels
   are soft ink. Stroke widths and marker sizes are unchanged, so the
   validator's stub rule reads every diagram as before.
@@ -38,18 +41,24 @@ reader had two colour keys to decode and every block was drawn equally loud.
   keeps each domain's hue when the OS theme changes. Only the lightness moves,
   just enough to reach 4.5:1 against the card, so any palette reads: Material
   yellow (1.2:1 on white) and pale role tints come out as clear hues, not
-  grey. A domain given only a `border` tints its lane in that hue too. Region
-  headers are checked against their tint and against any band beneath it.
+  grey. A domain given only a `border` tints its lane in that hue too. Every
+  lane and band is drawn before any header, so none covers another's header,
+  and each header is checked against every blend of canvas and tints under
+  it, stacked bands included.
   `tests.py` reads text, bars, swatches and headers from rendered output.
 - Domain bars stay clear of labels: `validate_spec.py` rejects a label that
   would come within 2px of its block's own bar (a short block with
   `cdc_side` top/bottom is the usual case), and `validate.py` reports
   `ACCENT_TEXT` for a label touching its bar and `ACCENT_SIZE` for a bar with
   no size. On a small block the bar keeps half the edge's length instead of
-  going negative.
+  going negative. Every clocked block has a left bar, so a label now needs
+  the block 16px wider than its text instead of 12px: a label within 4px of
+  the old limit is rejected (none in the corpus below is). Both validators
+  measure a label at least 0.6em wide, so they agree on one-letter labels.
 - Colour maths reads `#RGB` as well as `#RRGGBB`; under `--skip-spec-check`
-  any other colour form is measured as neutral grey rather than stopping
-  the render.
+  any other colour form (`red`) is drawn and measured as neutral grey, with a
+  warning, rather than stopping the render or tinting a lane red behind a
+  grey bar.
 
 Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
 rendered in both themes, block rectangles, wire paths and canvas sizes are

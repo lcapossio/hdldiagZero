@@ -63,7 +63,7 @@ from geometry import (
     rect_overlap_area,
     seg_rect_clip,
     segments_cross,
-    text_width,
+    text_box_width,
 )
 from gridmodel import ACCENT_LABEL_GAP
 
@@ -223,7 +223,7 @@ def text_bbox(elem):
     anchor = elem.get("text-anchor", "start")
     bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
     mono = "monospace" in (elem.get("font-family", "") or "")
-    width = max(text_width(s, font, bold=bold, mono=mono), font * 0.6)
+    width = text_box_width(s, font, bold=bold, mono=mono)
     height = font
     if anchor == "middle":
         x -= width / 2
@@ -1269,8 +1269,8 @@ def parse_accents(path):
     return accents
 
 
-# validate_spec keeps ACCENT_LABEL_GAP on unrounded geometry; the SVG rounds
-# both the text anchor and the bar to whole pixels, so allow 1px for that.
+# validate_spec keeps ACCENT_LABEL_GAP on unrounded geometry; the SVG writes
+# the bar to 0.1px and the text anchor to whole pixels, so allow 1px for that.
 ACCENT_TEXT_MIN_GAP = ACCENT_LABEL_GAP - 1.0
 
 
