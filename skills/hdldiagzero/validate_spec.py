@@ -23,6 +23,7 @@ from pathlib import Path
 from geometry import rects_overlap, text_box_width, text_rect_from_baseline
 from gridmodel import (
     ACCENT_LABEL_GAP,
+    MAX_REGION_DEPTH,
     accent_bar_rect,
     accent_sides,
     block_label_layout,
@@ -30,6 +31,7 @@ from gridmodel import (
     block_rect,
     grid_of,
     rect_gap,
+    region_depth,
 )
 
 VALID_KINDS = {
@@ -719,8 +721,29 @@ def validate(spec):
     # errors first; geometry follows once they are fixed.
     if not errors:
         errors += _check_block_geometry(spec)
+        errors += _check_region_depth(spec)
 
     return errors
+
+
+def _check_region_depth(spec):
+    """Reject lanes and bands stacked deeper than MAX_REGION_DEPTH.
+
+    Each tint shifts the ground a header, wire label or group label sits on,
+    and a text crossing the edge of a stack has to read on both sides of it.
+    Past MAX_REGION_DEPTH tints no ink is sure to clear 4.5:1 on both."""
+    infos = [info for section in ("lanes", "bands")
+             for info in (spec.get(section) or {}).values()]
+    depth = region_depth(grid_of(spec), infos)
+    if depth <= MAX_REGION_DEPTH:
+        return []
+    return [(
+        f"regions: {depth} lanes/bands overlap at one point; at most "
+        f"{MAX_REGION_DEPTH} may (a row region crosses every column region). "
+        f"Past that, text crossing the edge of the stack cannot reach 4.5:1 "
+        f"contrast on both sides. Merge bands that mark the same thing, or "
+        f"split their rows/cols so fewer cover one cell."
+    )]
 
 
 # Two blocks may not share a cell - but that check only ever compared (row,

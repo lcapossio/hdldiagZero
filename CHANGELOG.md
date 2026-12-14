@@ -24,8 +24,9 @@ reader had two colour keys to decode and every block was drawn equally loud.
   TileLink edge without a `label` of its own is now labelled `TL 32b` (or
   `TL` with no width) rather than `32b` (or nothing). A width that already
   names its bus keeps no extra prefix: `64b AXI-Stream`, `32b TileLink`,
-  `I TL-UL`, `TL32b` and `AXI-MM-64b` stay as written, while `TLB miss` and,
-  on an AXI-Stream edge, `AXI-SG 64b` name no bus and get one. Sideband
+  `I TL-UL`, `TL32b`, `x-TL` and `AXI-MM-64b` stay as written, while
+  `TLB miss`, `8TL` and, on an AXI-Stream edge, `AXI-SG 64b` name no bus and
+  get one. Sideband
   wires are soft ink: `cdc` dashed, `control` dotted (it was dashed, and only
   hue told it apart from `cdc`), `generic` thin. Wire labels are soft ink,
   lightened or darkened where a lane or band tint under them needs it.
@@ -45,12 +46,22 @@ reader had two colour keys to decode and every block was drawn equally loud.
   yellow (1.2:1 on white) and pale role tints come out as clear hues, not
   grey. A domain given only a `border` tints its lane in that hue too. Every
   lane and band is drawn before any header, so none covers another's header,
-  and each header, wire label, group label and note is held to 4.5:1 against
-  every blend of canvas and tints under it, stacked bands included. Where
-  those blends straddle mid-grey and no ink clears them all (a header running
-  off a stack of dark bands), the text sits on a small plate in the canvas
-  colour, in both themes of an `auto` diagram. `tests.py` samples every rendered text over whatever it is drawn
-  on, and reads bars and swatches from rendered output.
+  and each header, wire label and group label is held to 4.5:1 against every
+  blend of canvas and tints under it, stacked bands included: its ink is the
+  least lightness move that clears all of them at once.
+- `validate_spec.py` rejects lanes and bands stacked more than 3 deep at any
+  point (a row region crosses every column region). Text crossing the edge
+  of a stack has to read on both sides of it, and past 3 tints of black or
+  white no ink is sure to: with 3 the best ink clears 6.1:1 in dark and
+  8.8:1 in light, with 5 only 3.5:1 in dark. Under `--skip-spec-check` a
+  deeper stack is drawn with the best ink and a warning naming the text.
+- A row lane or band on the first row no longer covers the title and
+  subtitle when `grid.margin` is under 30px (the subtitle read 3.6:1 in
+  dark): the title area grows to make room for the region's header padding.
+- `tests.py` measures every rendered text pixel by pixel over the tints and
+  cards drawn under it, in both halves of an `auto` diagram, and fails a
+  text a card drawn later hides. Bars and swatches are read from rendered
+  output too.
 - Domain bars stay clear of labels: `validate_spec.py` rejects a label that
   would come within 2px of its block's own bar (a short block with
   `cdc_side` top/bottom is the usual case), and `validate.py` reports
@@ -64,8 +75,11 @@ reader had two colour keys to decode and every block was drawn equally loud.
 - Colour maths reads `#RGB` as well as `#RRGGBB`. Under `--skip-spec-check`,
   with a warning each: any other colour form (`red`) on a domain, role or
   band is drawn and measured as neutral grey, rather than tinting a lane red
-  behind a grey bar; an empty colour takes the default; and a domain, role,
-  band or lane that is not an object is ignored instead of crashing.
+  behind a grey bar; an empty colour takes the default; a `domains`,
+  `roles`, `bands` or `lanes` table that is null or not an object is treated
+  as empty, and an entry in one that is not an object is dropped. Other
+  malformed input (groups, rows/cols values, blocks, edges) can still crash
+  the renderer; that is what the spec check is for.
 - `render.py` writes LF line endings on every OS, so a sample rendered on
   Windows matches the tracked one.
 

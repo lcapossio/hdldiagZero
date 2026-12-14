@@ -21,6 +21,57 @@ def grid_of(spec):
     return g
 
 
+# Lanes and bands (regions) are tinted rects behind the blocks. Along the axis
+# they span (rows -> y, cols -> x) each reaches REGION_PAD_BEFORE past its
+# first cell, for its header, and REGION_PAD_AFTER past its last.
+REGION_PAD_BEFORE = 30
+REGION_PAD_AFTER = 14
+# At most this many tints may stack at one point. Every tint darkens or
+# lightens the canvas, and text crossing the edge of a stack must read on the
+# bare canvas and on the stack alike: three tints of the most extreme colour
+# still leave an ink that clears 4.5:1 on both (6.1:1 in dark, 8.8:1 in
+# light), four leave 4.5:1 with no margin and five none (3.5:1 in dark).
+MAX_REGION_DEPTH = 3
+
+
+def region_span(g, info):
+    """("rows", y1, y2) or ("cols", x1, x2): where a region reaches along the
+    axis it spans, y measured from the top of the grid (the renderer adds the
+    title above). None when it names no rows or cols."""
+    for axis, cell, gutter in (("rows", "cell_h", "gutter_y"),
+                               ("cols", "cell_w", "gutter_x")):
+        cells = info.get(axis) or []
+        if cells:
+            pitch = g[cell] + g[gutter]
+            lo = g["margin"] + min(cells) * pitch - REGION_PAD_BEFORE
+            hi = g["margin"] + max(cells) * pitch + g[cell] + REGION_PAD_AFTER
+            return axis, lo, hi
+    return None
+
+
+def region_depth(g, infos):
+    """The most region tints stacked at any one point.
+
+    A row region spans the grid's width and a column region its height, so
+    every row region crosses every column region: the deepest point is the
+    deepest pile of row regions plus the deepest pile of column regions.
+    Regions that only touch edge to edge do not stack."""
+    spans = {"rows": [], "cols": []}
+    for info in infos:
+        span = region_span(g, info)
+        if span:
+            spans[span[0]].append(span[1:])
+    depth = 0
+    for intervals in spans.values():
+        ends = sorted([(lo, 1) for lo, _ in intervals] + [(hi, -1) for _, hi in intervals])
+        pile = most = 0
+        for _, step in ends:  # an end sorts before a start at the same place
+            pile += step
+            most = max(most, pile)
+        depth += most
+    return depth
+
+
 def block_rect(g, b):
     x = g["margin"] + b["col"] * (g["cell_w"] + g["gutter_x"])
     y = g["margin"] + b["row"] * (g["cell_h"] + g["gutter_y"])

@@ -987,33 +987,49 @@ def test_cdc_side_places_accent_bars() -> None:
             run([PY, VALIDATE, str(out)], label=f"cdc-sides-validate-{theme}")
 
 
-OPAQUE_ROLES = {"block", "legend", "text-plate"}
+OPAQUE_ROLES = {"block", "legend"}
 
 
-def _text_contrast_as_drawn(root, bg: str) -> list:
+def _auto_dark(root) -> tuple:
+    """({class: {attr: value}}, canvas) of an auto SVG's dark-scheme rules."""
+    style = "".join(e.text or "" for e in root.iter() if _localname(e.tag) == "style")
+    dark = style[style.index("@media"):] if "@media" in style else ""
+    rules = {m.group(1): dict(kv.split(": ", 1) for kv in m.group(2).split("; "))
+             for m in re.finditer(r"\.(hd-dk\d+) \{ ([^}]*) \}", dark)}
+    bg = re.search(r"#hd-\w+ \{ background:\s*([^;}\s]+)", dark)
+    return rules, bg.group(1) if bg else None
+
+
+def _text_contrast_as_drawn(root, bg: str, dark: bool = False) -> list:
     """(text, ink, worst ground, ratio, is_region_header) for every text.
 
     Measured as drawn, independently of the renderer's own sums: each text
     box is sampled every pixel, and at each sample the canvas is overlaid
     with every rect reaching it in document order - region tints blended,
-    cards, the legend card and text plates painted over. A region drawn
-    after a text covers it, so its tint goes over the ink as well."""
+    cards and the legend card painted over. A region drawn after a text
+    tints its ink as well; a card drawn after it hides it (ratio 1).
+    `dark` reads an auto SVG's dark half: its classes' dark fills."""
     geometry = _skill_module("geometry")
     render = _skill_module("render")
+    rules = _auto_dark(root)[0] if dark else {}
+
+    def fill_of(e):
+        return rules.get(e.get("class"), {}).get("fill", e.get("fill"))
+
     items = list(root.iter())
     rects = []
     for i, e in enumerate(items):
         role = e.get("data-role")
-        if _localname(e.tag) != "rect" or e.get("fill") in (None, "none"):
+        if _localname(e.tag) != "rect" or fill_of(e) in (None, "none"):
             continue
         if role == "region" or role in OPAQUE_ROLES:
             x, y = float(e.get("x")), float(e.get("y"))
             rects.append((i, (x, y, x + float(e.get("width")), y + float(e.get("height"))),
-                          e.get("fill"), float(e.get("fill-opacity", 1)), role == "region"))
+                          fill_of(e), float(e.get("fill-opacity", 1)), role == "region"))
     corners = {(round(r[0]) + 14, round(r[1]) + 18) for _i, r, *_ in rects if _[2]}
     out = []
     for i, e in enumerate(items):
-        if _localname(e.tag) != "text" or not e.get("fill") or not (e.text or "").strip():
+        if _localname(e.tag) != "text" or not fill_of(e) or not (e.text or "").strip():
             continue
         text = e.text
         font = float(e.get("font-size", 14))
@@ -1029,22 +1045,39 @@ def _text_contrast_as_drawn(root, bg: str) -> list:
                 px, py = sx + 0.5, sy + 0.5
                 if not (x <= px <= x + w):
                     continue
-                ground, ink = bg, e.get("fill")
+                ground, ink = bg, fill_of(e)
                 for j, (x1, y1, x2, y2), fill, op, tint in rects:
                     if not (x1 <= px <= x2 and y1 <= py <= y2):
                         continue
                     if j > i:
                         if tint:
                             ink = render.mix_hex(ink, fill, op)
+                            ground = render.mix_hex(ground, fill, op)
+                        else:
+                            ink = ground = fill
                         continue
                     ground = render.mix_hex(ground, fill, op) if tint else fill
                 ratio = render.contrast_ratio(ink, ground)
                 if worst is None or ratio < worst[3]:
-                    worst = (text, e.get("fill"), ground, ratio)
+                    worst = (text, fill_of(e), ground, ratio)
         if worst:
             out.append((*worst, (round(float(e.get("x"))), round(y)) in corners
                         and e.get("letter-spacing") is not None))
     return out
+
+
+def _texts_both_halves(svg: Path, theme: str) -> list:
+    """_text_contrast_as_drawn for a fixed theme, or both halves of auto."""
+    render = _skill_module("render")
+    root = ET.parse(svg).getroot()
+    if theme != "auto":
+        return _text_contrast_as_drawn(root, render.THEMES[theme]["bg"])
+    rules, dark_bg = _auto_dark(root)
+    if dark_bg != render.THEMES["dark"]["bg"] or not rules:
+        FAILURES.append(f"[contrast] {svg.name}: auto SVG without its dark rules")
+    return (_text_contrast_as_drawn(root, render.THEMES["light"]["bg"])
+            + _text_contrast_as_drawn(root, dark_bg or render.THEMES["dark"]["bg"],
+                                      dark=True))
 
 
 def test_style_meets_contrast() -> None:
@@ -1066,11 +1099,10 @@ def test_style_meets_contrast() -> None:
             },
             "lanes": {"auto": {"rows": [0]}, "yellow": {"rows": [1]},
                       "navy": {"rows": [2]}},
-            # Regions stack under headers: two dark bands under the yellow
-            # lane's header, a yellow column band whose own header sits
-            # inside the first lane, and a black band under that header.
-            "bands": {"under": {"rows": [1], "color": "#334155", "label": ""},
-                      "stack": {"rows": [0, 1], "color": "#000000", "label": ""},
+            # Regions stack under headers as deep as validate_spec allows
+            # (three): a black band under the first two lanes' headers and
+            # a yellow column band whose own header sits inside the first.
+            "bands": {"stack": {"rows": [0, 1], "color": "#000000", "label": ""},
                       "back": {"cols": [1], "color": "#FFEB3B",
                                "border": "#FFEB3B", "label": "Back end"}},
             "blocks": [
@@ -1086,11 +1118,19 @@ def test_style_meets_contrast() -> None:
         }
         spec_path = tmp / "contrast.json"
         spec_path.write_text(json.dumps(spec), encoding="utf-8")
-        for theme in ("light", "dark"):
-            t = render.THEMES[theme]
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="contrast-spec")
+        for theme in ("light", "dark", "auto"):
             out = tmp / f"contrast_{theme}.svg"
             run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
                 label=f"contrast-render-{theme}")
+            if theme == "auto":
+                if out.is_file():
+                    for text, ink, ground, ratio, _hdr in _texts_both_halves(out, "auto"):
+                        if ratio < 4.5:
+                            FAILURES.append(f"[contrast] auto text {text!r} {ink} is "
+                                            f"{ratio:.2f}:1 on {ground}")
+                continue
+            t = render.THEMES[theme]
             if not out.is_file():
                 continue
             cr = render.contrast_ratio
@@ -1140,27 +1180,35 @@ def test_style_meets_contrast() -> None:
 def test_text_legible_over_stacked_regions() -> None:
     """Text stays 4.5:1 where region tints stack and where it runs off them.
 
-    A lane header crossing the edge of three dark column bands has grounds
-    the accent can still clear; across eight it cannot (they straddle
-    mid-grey), so the header is drawn on a canvas plate - in both themes of
-    an `auto` diagram, or the two renders could not merge. Wire and group
-    labels over a pale lane and band in dark are lifted to pass too."""
+    validate_spec allows three lanes/bands to overlap: a lane header crossing
+    the edge of three bands of the most extreme colour, black or white, still
+    reads on both sides in every theme, auto's two halves included. A fourth
+    band is rejected. --skip-spec-check draws deeper stacks with the best
+    ink and a warning, and an auto diagram of one still merges. Wire and
+    group labels over a pale lane and band are lifted like headers."""
     longd = "ddr_controller_user_interface_clk"
 
-    def straddle(n, color, band):
+    def straddle(n, color, band, cols=(1,)):
         return {"legend": False,
                 "domains": {longd: {"freq_mhz": 300, "color": color}},
                 "lanes": {longd: {"rows": [0]}},
-                "bands": {f"d{i}": {"cols": [1], "color": band, "label": ""}
+                "bands": {f"d{i}": {"cols": list(cols), "color": band, "label": ""}
                           for i in range(n)},
                 "blocks": [{"id": "a", "domain": longd, "row": 0, "col": 0},
                            {"id": "b", "domain": longd, "row": 0, "col": 1}],
                 "edges": [{"from": "a", "to": "b", "width": 32}]}
 
-    cases = [
-        ("straddle3", straddle(3, "#90CAF9", "#000000"), ("light", "dark"), False),
-        ("straddle8", straddle(8, "#000000", "#000000"), ("light", "auto"), True),
-        ("straddle5w", straddle(5, "#FFFFFF", "#FFFFFF"), ("dark", "auto"), True),
+    themes = ("light", "dark", "auto")
+    # A lane plus n column bands stacks n + 1 tints; the lane header runs
+    # off the bands onto the lane alone when they are on column 1.
+    # Black tints only trouble the light canvas, white ones the dark.
+    cases = [  # name, spec, spec check passes, themes that warn of contrast
+        ("black2", straddle(2, "#90CAF9", "#000000"), True, ()),
+        ("white2", straddle(2, "#0D1B2A", "#FFFFFF"), True, ()),
+        ("black2in", straddle(2, "#90CAF9", "#000000", cols=(0,)), True, ()),
+        ("black3", straddle(3, "#90CAF9", "#000000"), False, ()),
+        ("black8", straddle(8, "#000000", "#000000"), False, ("light", "auto")),
+        ("white5", straddle(5, "#FFFFFF", "#FFFFFF"), False, ("dark", "auto")),
         ("tints", {"legend": False,
                    "domains": {"sys": {"freq_mhz": 100, "color": "#FFFFFF"}},
                    "lanes": {"sys": {"rows": [0]}},
@@ -1171,37 +1219,93 @@ def test_text_legible_over_stacked_regions() -> None:
                               {"id": "b", "domain": "sys", "row": 0, "col": 1,
                                "group": "g1"}],
                    "edges": [{"from": "a", "to": "b", "kind": "axi-stream",
-                              "width": 64}]}, ("light", "dark"), None),
+                              "width": 64}]}, True, ()),
     ]
-    render = _skill_module("render")
     with _tmpdir() as tmp:
         tmp = Path(tmp)
-        for name, spec, themes, plated in cases:
+        for name, spec, ok, warns in cases:
             spec_path = tmp / f"{name}.json"
             spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            check = subprocess.run([PY, VALIDATE_SPEC, str(spec_path)], cwd=ROOT,
+                                   capture_output=True, text=True, check=False)
+            if (check.returncode == 0) != ok:
+                FAILURES.append(f"[stacked] {name}: validate_spec rc={check.returncode}, "
+                                f"want {'pass' if ok else 'a stacking error'}: "
+                                f"{check.stdout.strip()[-200:]}")
+            if not ok and "lanes/bands overlap" not in check.stdout + check.stderr:
+                FAILURES.append(f"[stacked] {name}: no stacking error in "
+                                f"{(check.stdout + check.stderr).strip()[-200:]}")
             for theme in themes:
                 out = tmp / f"{name}_{theme}.svg"
-                run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
-                    label=f"stacked-{name}-{theme}")
+                cmd = [PY, RENDER, "--theme", theme, str(spec_path), str(out)]
+                if not ok:
+                    cmd.insert(2, "--skip-spec-check")
+                proc = run(cmd, label=f"stacked-{name}-{theme}")
                 if not out.is_file():
                     continue
-                root = ET.parse(out).getroot()
-                # An auto SVG's attributes are its light theme.
-                texts = _text_contrast_as_drawn(
-                    root, render.THEMES["light" if theme == "auto" else theme]["bg"])
-                for text, ink, ground, ratio, _hdr in texts:
-                    if ratio < 4.5:
-                        FAILURES.append(f"[stacked] {name} {theme}: {text!r} {ink} is "
-                                        f"{ratio:.2f}:1 on {ground}")
-                plates = sum(1 for e in root.iter() if e.get("data-role") == "text-plate")
-                if plated is not None and bool(plates) != plated:
-                    FAILURES.append(f"[stacked] {name} {theme}: {plates} text plates, "
-                                    f"want {'one' if plated else 'none'}")
+                if ("reads at only" in proc.stderr) != (theme in warns):
+                    FAILURES.append(f"[stacked] {name} {theme}: contrast warning "
+                                    f"{'missing' if theme in warns else 'unexpected'}: "
+                                    f"{proc.stderr.strip()[-200:]}")
+                texts = _texts_both_halves(out, theme)
+                if theme not in warns:  # deep stacks still read in their easy theme
+                    for text, ink, ground, ratio, _hdr in texts:
+                        if ratio < 4.5:
+                            FAILURES.append(f"[stacked] {name} {theme}: {text!r} {ink} "
+                                            f"is {ratio:.2f}:1 on {ground}")
                 if name == "tints" and not {"DATAPATH", "AXI-S 64b"} <= {
                         tx for tx, *_ in texts}:
                     FAILURES.append(f"[stacked] tints {theme}: group or wire label "
                                     f"missing from {[tx for tx, *_ in texts]}")
-                run([PY, VALIDATE, str(out)], label=f"stacked-{name}-{theme}-validate")
+                if ok:
+                    run([PY, VALIDATE, str(out)], label=f"stacked-{name}-{theme}-validate")
+
+    # The darker/lighter choice is made against all grounds at once: canvas
+    # and a mid-grey stack that black clears on both (4.55:1 on the stack)
+    # must not be lightened, as following the stack's ground alone did.
+    render = _skill_module("render")
+    grounds = ["#ffffff", "#6e748d"]
+    ink = render.ensure_contrast_all("#64748b", grounds)
+    worst = min(render.contrast_ratio(ink, g) for g in grounds)
+    if worst < 4.5:
+        FAILURES.append(f"[stacked] ensure_contrast_all gave {ink}, {worst:.2f}:1 on "
+                        f"{grounds}; black reaches 4.55:1")
+
+
+def test_regions_clear_title() -> None:
+    """A lane on the first row reaches REGION_PAD_BEFORE above its cells for
+    its header. With a grid margin smaller than that it used to cover the
+    title and subtitle (3.6:1 in dark) or leave the canvas; the title area
+    now grows by the difference, and every text still reads."""
+    spec = {"title": "Small margin", "subtitle": "lane on row 0",
+            "grid": {"margin": 8},
+            "domains": {"d": {"freq_mhz": 100, "color": "#FFFFFF"}},
+            "lanes": {"d": {"rows": [0]}},
+            "blocks": [{"id": "a", "domain": "d", "row": 0, "col": 0}],
+            "edges": []}
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        spec_path = tmp / "title.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        run([PY, VALIDATE_SPEC, str(spec_path)], label="title-room-spec")
+        for theme in ("light", "dark"):
+            out = tmp / f"title_{theme}.svg"
+            run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
+                label=f"title-room-{theme}")
+            if not out.is_file():
+                continue
+            root = ET.parse(out).getroot()
+            lane = next(e for e in root.iter() if e.get("id") == "lane_d")
+            sub = next(e for e in root.iter()
+                       if _localname(e.tag) == "text" and e.text == "lane on row 0")
+            if float(lane.get("y")) < float(sub.get("y")) + 4:
+                FAILURES.append(f"[title-room] {theme}: lane top {lane.get('y')} reaches "
+                                f"the subtitle at baseline {sub.get('y')}")
+            for text, ink, ground, ratio, _hdr in _texts_both_halves(out, theme):
+                if ratio < 4.5:
+                    FAILURES.append(f"[title-room] {theme}: {text!r} {ink} is "
+                                    f"{ratio:.2f}:1 on {ground}")
+            run([PY, VALIDATE, str(out)], label=f"title-room-{theme}-validate")
 
 
 def _hue_sat(color: str) -> tuple:
@@ -1365,8 +1469,9 @@ def test_bus_kinds_distinct() -> None:
     AXI-Lite an open triangle, AXI-Stream an open chevron. TileLink shares
     AXI-MM's head, so a TileLink edge given only a width is labelled TL. A
     width that already names its bus keeps no extra prefix, even with a digit
-    or hyphen run on ("TL32b", "AXI-MM-64b"); one where a letter runs on
-    ("TLB", "AXI-SG" for AXI-Stream) does."""
+    or hyphen run on ("TL32b", "AXI-MM-64b") or after a hyphen ("x-TL"); one
+    where a letter runs on ("TLB", "AXI-SG" for AXI-Stream) or a digit comes
+    first ("8TL") does."""
     render = _skill_module("render")
     with _tmpdir() as tmp:
         tmp = Path(tmp)
@@ -1391,6 +1496,8 @@ def test_bus_kinds_distinct() -> None:
                 {"from": "s2", "to": "d3", "kind": "axi-stream", "width": "AXI-Stream-64"},
                 {"from": "d0", "to": "s0", "kind": "tilelink", "width": "32b TileLink"},
                 {"from": "s3", "to": "d4", "kind": "tilelink", "width": "TLB miss"},
+                {"from": "s1", "to": "d2", "kind": "tilelink", "width": "8TL"},
+                {"from": "d3", "to": "s4", "kind": "tilelink", "width": "x-TL"},
             ],
         }
         spec_path = tmp / "kinds.json"
@@ -1435,7 +1542,8 @@ def test_bus_kinds_distinct() -> None:
             texts = [e.text for e in root.iter() if e.get("data-role") == "edge-label"]
             for want in ("TL 32b", "TL-UL 32b", "I TL-UL", "TL CTL 8b", "AXI-S 32b",
                          "64b AXI-Stream", "AXI-S AXI-SG 64b", "32b TileLink",
-                         "TL TLB miss", "AXI-MM-64b", "TL32b", "AXI-Stream-64"):
+                         "TL TLB miss", "AXI-MM-64b", "TL32b", "AXI-Stream-64",
+                         "TL 8TL", "x-TL"):
                 if want not in texts:
                     FAILURES.append(f"[kinds] {theme}: no {want!r} label in {texts}")
 
@@ -1540,6 +1648,33 @@ def test_short_hex_skip_spec_check() -> None:
                    label="non-object-entries-render")
         if "domain 'a' is not an object" not in proc.stderr:
             FAILURES.append(f"[non-object] no warning: {proc.stderr.strip()[:300]}")
+
+        # Whole tables that are null or not objects, and entries that are
+        # not objects in each table, are dropped with a warning in every
+        # theme; auto used to crash summarising a table the copies had fixed.
+        sections = ("domains", "roles", "bands", "lanes")
+        junk = {
+            "null": ({k: None for k in sections},
+                     [f"{k} is not an object" for k in sections]),
+            "scalar": (dict(zip(sections, (5, "abc", True, 7))),
+                       [f"{k} is not an object" for k in sections]),
+            "entries": ({"domains": {"a": 1}, "roles": {"r": 1}, "bands": {"b": "x"},
+                         "lanes": {"a": None}},
+                        ["domain 'a' is not", "role 'r' is not", "band 'b' is not",
+                         "lane 'a' is not"]),
+        }
+        for name, (tables, warnings) in junk.items():
+            jspec = {**tables, "blocks": [{"id": "x", "row": 0, "col": 0}], "edges": []}
+            jpath = tmp / f"junk_{name}.json"
+            jpath.write_text(json.dumps(jspec), encoding="utf-8")
+            for theme in ("light", "auto"):
+                proc = run([PY, RENDER, "--skip-spec-check", "--theme", theme, str(jpath),
+                            str(tmp / f"junk_{name}_{theme}.svg")],
+                           label=f"junk-tables-{name}-{theme}")
+                missing = [w for w in warnings if w not in proc.stderr]
+                if missing:
+                    FAILURES.append(f"[non-object] {name} {theme}: no warning {missing}: "
+                                    f"{proc.stderr.strip()[:300]}")
 
 
 def test_multiline_block_labels_render() -> None:
@@ -4572,6 +4707,7 @@ def main() -> int:
     test_short_hex_skip_spec_check()
     test_validators_agree_on_narrow_labels()
     test_text_legible_over_stacked_regions()
+    test_regions_clear_title()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

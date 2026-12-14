@@ -118,6 +118,9 @@ a **declared** domain id. Use `rows` (horizontal, data flows top-to-bottom
 through CDCs) or `cols` (vertical, data flows left-to-right, one column per
 domain) - **exactly one** per entry. Lanes should not overlap; the renderer
 doesn't prevent visual collisions, so skip lanes when rows/cols mix domains.
+Lanes and bands together may stack at most 3 deep at any point (a row region
+crosses every column region); `validate_spec.py` rejects a deeper stack,
+because text crossing its edge could not reach 4.5:1 on both sides.
 
 | Field  | Type   | Required | Description |
 |--------|--------|----------|-------------|

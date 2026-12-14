@@ -81,6 +81,11 @@ before calling the renderer.
   must specify **exactly one** of `rows` or `cols`, using non-negative numbers
   in 0.25 steps; optional `color` / `border` values are `#RRGGBB`. `label`
   may be an empty string or null to suppress the band header.
+- At most 3 lanes and bands may overlap at any point, counting a row region
+  as crossing every column region. Each tint shifts the ground a header or
+  wire label sits on, and text crossing the edge of a deeper stack cannot
+  reach 4.5:1 on both sides of it (with five black or white tints the best
+  ink manages 3.5:1). Merge bands that mark the same thing.
 - `legend`, if present, is a boolean or one of `"right"`, `"compact"`,
   `"none"`.
 
