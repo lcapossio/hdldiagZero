@@ -1432,6 +1432,46 @@ def test_legend_clears_region_text() -> None:
                                     f"is not TEXT_LEGEND: {proc.stdout.strip()[:300]}")
 
 
+def test_region_past_blocks_fits() -> None:
+    """A lane or band placed past the blocks (validate_spec allows it) fits
+    inside the canvas. Counting only its header when sizing the canvas cut
+    off most of its tint, while a region on the blocks' own rows or columns
+    leaves the canvas as it was."""
+    base = {"legend": "none", "domains": {"sys": {"freq_mhz": 100, "color": "#66BB6A"}},
+            "blocks": [{"id": "a", "domain": "sys", "row": 0, "col": 0},
+                       {"id": "b", "domain": "sys", "row": 0, "col": 1}],
+            "edges": [{"from": "a", "to": "b", "width": 32}]}
+    sizes = {}
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        for name, region in {"none": None, "rows3": {"rows": [3]}, "cols4": {"cols": [4]},
+                             "rows0": {"rows": [0]}, "cols1": {"cols": [1]}}.items():
+            spec = dict(base)
+            if region:
+                spec["bands"] = {"p": {"label": "Past", **region}}
+            spec_path = tmp / f"past_{name}.json"
+            out = tmp / f"past_{name}.svg"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            run([PY, RENDER, str(spec_path), str(out)], label=f"past-{name}-render")
+            if not out.is_file():
+                continue
+            root = ET.parse(out).getroot()
+            w, h = float(root.get("width")), float(root.get("height"))
+            sizes[name] = (w, h)
+            for r in root.iter("{http://www.w3.org/2000/svg}rect"):
+                if r.get("data-role") != "region":
+                    continue
+                x2 = float(r.get("x")) + float(r.get("width"))
+                y2 = float(r.get("y")) + float(r.get("height"))
+                if x2 > w or y2 > h:
+                    FAILURES.append(f"[region-past] {name}: region {r.get('id')} reaches "
+                                    f"({x2:.0f},{y2:.0f}) past the {w:.0f}x{h:.0f} canvas")
+    for name in ("rows0", "cols1"):
+        if name in sizes and sizes[name] != sizes.get("none"):
+            FAILURES.append(f"[region-past] {name}: a region on the blocks' own cells "
+                            f"resized the canvas {sizes.get('none')} -> {sizes[name]}")
+
+
 def test_validator_counts_letter_spacing() -> None:
     """validate.py measures tracked text with its letter-spacing, which adds
     its amount after every glyph; without it the tail of a region header or
@@ -4858,6 +4898,7 @@ def main() -> int:
     test_regions_clear_title()
     test_hidden_region_header_fails()
     test_legend_clears_region_text()
+    test_region_past_blocks_fits()
     test_validator_counts_letter_spacing()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()

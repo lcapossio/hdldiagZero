@@ -710,6 +710,7 @@ def region_top_room(g, spec):
     return max(0, -min(lows, default=0))
 
 
+REGION_EDGE_ROOM = 1  # px past a region's rect its 1px edge stroke reaches, rounded up
 REGION_HEADER_FONT = 13
 REGION_HEADER_TRACKING = 0.4  # letter-spacing, px per glyph
 REGION_HEADER_DX, REGION_HEADER_DY = 14, 18
@@ -1323,13 +1324,24 @@ def build_svg(spec, theme_name, quiet=False):
     bound_boxes = list(block_rects) + list(group_boxes.values())
     bound_boxes += [info[-1] for info in label_infos]
     # Region headers and group labels are text too: the canvas, and the
-    # legend card right of it, make room for them. A header's place does not
-    # depend on the canvas size, so the final size is not needed to find it.
+    # legend card right of it, make room for them. A region's own far edge
+    # (one placed past the blocks) needs only to fit inside the canvas, its
+    # 1px edge included, since it carries its own padding: a row region runs
+    # across the grid and a column region down the drawing, so only the end
+    # along its own axis counts. Neither depends on the canvas size, so the
+    # final size is not needed to find them.
     region_list = region_entries(spec, domains, theme)
+    region_right = region_bottom = 0
     for _, info, label, *_ in region_list:
         rect = region_rect(info, g, content_y0, grid_w, grid_w, canvas_h,
                            span_canvas_w=False)
-        if rect is not None and label:
+        if rect is None:
+            continue
+        if region_span(g, info)[0] == "cols":
+            region_right = max(region_right, rect[2] + REGION_EDGE_ROOM)
+        else:
+            region_bottom = max(region_bottom, rect[3] + REGION_EDGE_ROOM)
+        if label:
             bound_boxes.append(region_header_box(rect, label))
     group_labels = {gid: str(groups[gid].get("label") or gid).upper()
                     for gid in group_boxes}
@@ -1344,7 +1356,7 @@ def build_svg(spec, theme_name, quiet=False):
         content_bottom = max(content_bottom, y2)
     # Column lanes and bands run to the bottom of the drawing, which ends
     # above the notes: the footnotes are not inside any clock domain.
-    regions_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
+    regions_h = math.ceil(max(canvas_h, content_bottom + g["margin"], region_bottom))
     # Notes are a footnote under everything else, legend card and background
     # regions included, and the canvas widens if one runs past the drawing.
     notes = spec.get("notes") or []
@@ -1364,8 +1376,9 @@ def build_svg(spec, theme_name, quiet=False):
         content_right = max(content_right, g["margin"] + widest - legend_area_w)
     # Round up so the canvas dims stay integers and always fully enclose the
     # (possibly fractional) content extents.
-    canvas_w = math.ceil(max(grid_w, content_right + g["margin"]) + legend_area_w)
-    canvas_h = math.ceil(max(canvas_h, content_bottom + g["margin"]))
+    canvas_w = math.ceil(max(grid_w, content_right + g["margin"], region_right)
+                         + legend_area_w)
+    canvas_h = math.ceil(max(canvas_h, content_bottom + g["margin"], region_bottom))
 
     out = []
     out.append('<?xml version="1.0" encoding="UTF-8"?>')

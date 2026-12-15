@@ -69,10 +69,14 @@ reader had two colour keys to decode and every block was drawn equally loud.
 - The canvas, and the legend card to its right, make room for region
   headers and group labels. A long header on the last column used to run
   under the card in every legend mode, and off the canvas with
-  `"legend": "none"`. `validate.py` measures tracked text with its
-  letter-spacing, so it checks a header or group label to its last glyph,
-  and a new `TEXT_LEGEND` violation reports diagram text under the legend
-  card.
+  `"legend": "none"`. A lane or band placed past the blocks fits inside the
+  canvas; most of it used to be cut off.
+- `validate.py` measures tracked text with its letter-spacing, so it checks
+  a header, group label or title to its last glyph. Overlaps it used to miss
+  at the tail are now reported, and a long title reaches `CANVAS_BOUNDS` a
+  few characters sooner (the renderer does not yet size the canvas for the
+  title). A new `TEXT_LEGEND` violation reports diagram text under the
+  legend card.
 - `tests.py` measures every rendered text pixel by pixel over the tints and
   cards drawn under it, in both halves of an `auto` diagram, and fails a
   text a card drawn later hides. Bars and swatches are read from rendered
