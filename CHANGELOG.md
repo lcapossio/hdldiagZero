@@ -66,8 +66,13 @@ reader had two colour keys to decode and every block was drawn equally loud.
   longer counts them as text of the block under them, so a header a card
   hides is a `TEXT_BLOCK` violation instead of passing: a lane on a
   fractional row, or a column region's header with `grid.margin` under 30px.
-  A new `TEXT_LEGEND` violation reports diagram text under the legend card,
-  such as a long header of a region on the last column.
+- The canvas, and the legend card to its right, make room for region
+  headers and group labels. A long header on the last column used to run
+  under the card in every legend mode, and off the canvas with
+  `"legend": "none"`. `validate.py` measures tracked text with its
+  letter-spacing, so it checks a header or group label to its last glyph,
+  and a new `TEXT_LEGEND` violation reports diagram text under the legend
+  card.
 - `tests.py` measures every rendered text pixel by pixel over the tints and
   cards drawn under it, in both halves of an `auto` diagram, and fails a
   text a card drawn later hides. Bars and swatches are read from rendered
@@ -86,8 +91,11 @@ reader had two colour keys to decode and every block was drawn equally loud.
   with a warning each: any other colour form (`red`) on a domain, role or
   band is drawn and measured as neutral grey, rather than tinting a lane red
   behind a grey bar; an empty colour takes the default; a `domains`,
-  `roles`, `bands` or `lanes` table that is null or not an object is treated
-  as empty, and an entry in one that is not an object is dropped. Other
+  `roles`, `bands` or `lanes` table that is not an object (a null `domains`
+  included) is treated as empty, and an entry in one that is not an object
+  is dropped. A null `roles`, `bands` or `lanes` table, which
+  `validate_spec.py` accepts as no table, is treated as empty without a
+  warning. Other
   malformed input (groups, rows/cols values, blocks, edges) can still crash
   the renderer; that is what the spec check is for.
 - `render.py` writes LF line endings on every OS, so a sample rendered on

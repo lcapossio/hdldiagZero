@@ -724,6 +724,40 @@ def region_header_box(rect, label):
     return text_rect_from_baseline(hx + w / 2, hy, w, REGION_HEADER_FONT)
 
 
+GROUP_LABEL_FONT = 14
+GROUP_LABEL_TRACKING = 1.2  # letter-spacing, px per glyph
+
+
+def group_label_box(gbox, label):
+    """Box the label of the group drawn at `gbox` covers, letter-spacing included."""
+    w = text_width(label, GROUP_LABEL_FONT, bold=True) + GROUP_LABEL_TRACKING * len(label)
+    return text_rect_from_baseline(round(gbox[0]) + 14 + w / 2, round(gbox[1]) + 18,
+                                   w, GROUP_LABEL_FONT)
+
+
+def region_entries(spec, domains, theme):
+    """(id, info, label, fill, border, opacity, span_canvas_w) for every band
+    then every lane, in drawing order; region_rect places each one."""
+    entries = []
+    bands = spec.get("bands") or {}
+    for bid, info in (bands.items() if isinstance(bands, dict) else ()):
+        entries.append((
+            f"band_{bid}", info, info.get("label", bid),
+            info.get("color", "#64748b"),
+            info.get("border", theme["ink_soft"]), BAND_FILL_OPACITY, False,
+        ))
+    lanes = spec.get("lanes") or {}
+    for dname, info in (lanes.items() if isinstance(lanes, dict) else ()):
+        dinfo = domains.get(dname, {})
+        freq = dinfo.get("freq_mhz")
+        hdr = f"{dname} domain  {freq} MHz" if freq is not None else f"{dname} domain"
+        entries.append((
+            f"lane_{dname}", info, hdr, dinfo.get("color", "#cccccc"),
+            dinfo.get("accent", theme["border"]), LANE_FILL_OPACITY, True,
+        ))
+    return entries
+
+
 def region_grounds(box, layers, bg):
     """Every colour that can show under `box`: the canvas with each region
     tint in `layers` ((rect, fill, opacity), drawing order) blended over it
@@ -909,13 +943,13 @@ def sanitize_unchecked(spec, quiet=False):
     """Make what --skip-spec-check lets through drawable, in place.
 
     render() runs it once on the spec it read; build_svg runs it again for
-    other callers, which finds nothing left to change. A null
-    domains/roles/bands/lanes table means no table, as validate_spec reads
-    it, and becomes an empty one silently. validate_spec rejects the rest;
-    without this the renderer either crashed or drew something other than
-    what it measured:
-    - a table that is not an object is replaced by an empty one, and an
-      entry in one that is not an object is dropped (both used to raise
+    other callers, which finds nothing left to change. A null roles/bands/
+    lanes table means no table, as validate_spec reads it, and becomes an
+    empty one silently. validate_spec rejects the rest; without this the
+    renderer either crashed or drew something other than what it measured:
+    - a table that is not an object (a null domains table included, which
+      validate_spec rejects) is replaced by an empty one, and an entry in
+      one that is not an object is dropped (both used to raise
       AttributeError or TypeError);
     - an empty colour ("", null, false, 0) is removed, so the default applies
       (a band wrote fill="" and was painted black but measured grey);
@@ -930,7 +964,7 @@ def sanitize_unchecked(spec, quiet=False):
         if section not in spec:
             continue
         entries = spec[section]
-        if entries is None:
+        if entries is None and section != "domains":
             spec[section] = {}
             continue
         if not isinstance(entries, dict):
@@ -1288,6 +1322,19 @@ def build_svg(spec, theme_name, quiet=False):
     content_bottom = grid_h - g["margin"]
     bound_boxes = list(block_rects) + list(group_boxes.values())
     bound_boxes += [info[-1] for info in label_infos]
+    # Region headers and group labels are text too: the canvas, and the
+    # legend card right of it, make room for them. A header's place does not
+    # depend on the canvas size, so the final size is not needed to find it.
+    region_list = region_entries(spec, domains, theme)
+    for _, info, label, *_ in region_list:
+        rect = region_rect(info, g, content_y0, grid_w, grid_w, canvas_h,
+                           span_canvas_w=False)
+        if rect is not None and label:
+            bound_boxes.append(region_header_box(rect, label))
+    group_labels = {gid: str(groups[gid].get("label") or gid).upper()
+                    for gid in group_boxes}
+    bound_boxes += [group_label_box(box, group_labels[gid])
+                    for gid, box in group_boxes.items()]
     for *_, pts, _ in rendered_edges:
         for px, py in pts:
             content_right = max(content_right, px)
@@ -1394,39 +1441,12 @@ def build_svg(spec, theme_name, quiet=False):
 
     # Background regions. Bands and lanes share geometry; lanes are just
     # domain-colored regions with a generated domain label.
-    spec_bands = spec.get("bands") or {}
     regions = []
-    if isinstance(spec_bands, dict) and spec_bands:
-        for bid, info in spec_bands.items():
-            rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, regions_h,
-                span_canvas_w=False,
-            )
-            if rect is None:
-                continue
-            regions.append((
-                f"band_{bid}", rect, info.get("label", bid),
-                info.get("color", "#64748b"),
-                info.get("border", theme["ink_soft"]), BAND_FILL_OPACITY,
-            ))
-
-    spec_lanes = spec.get("lanes") or {}
-    if isinstance(spec_lanes, dict) and spec_lanes:
-        for dname, info in spec_lanes.items():
-            rect = region_rect(
-                info, g, content_y0, grid_w, canvas_w, regions_h,
-                span_canvas_w=True,
-            )
-            if rect is None:
-                continue
-            dinfo = domains.get(dname, {})
-            freq = dinfo.get("freq_mhz")
-            hdr = (f'{dname} domain  {freq} MHz'
-                   if freq is not None else f'{dname} domain')
-            regions.append((
-                f"lane_{dname}", rect, hdr, dinfo.get("color", "#cccccc"),
-                dinfo.get("accent", theme["border"]), LANE_FILL_OPACITY,
-            ))
+    for rid, info, label, fill, border, opacity, span_w in region_list:
+        rect = region_rect(info, g, content_y0, grid_w, canvas_w, regions_h,
+                           span_canvas_w=span_w)
+        if rect is not None:
+            regions.append((rid, rect, label, fill, border, opacity))
     # What text drawn on the canvas sits over: every region tint, in order.
     layers = [(rect, fill, opacity) for _, rect, _, fill, _, opacity in regions]
     append_regions(out, regions, layers, theme["bg"], shortfalls)
@@ -1447,13 +1467,12 @@ def build_svg(spec, theme_name, quiet=False):
             f'stroke="{theme["border"]}" stroke-width="1.2" '
             f'stroke-dasharray="{GROUP_DASH}" rx="10" data-role="region"/>'
         )
-        glabel = str(groups[gid].get("label") or gid).upper()
-        gw = text_width(glabel, 14, bold=True) + 1.2 * len(glabel)
-        ink = soft_text(text_rect_from_baseline(
-            round(gx1) + 14 + gw / 2, round(gy1) + 18, gw, 14), glabel)
+        glabel = group_labels[gid]
+        ink = soft_text(group_label_box((gx1, gy1), glabel), glabel)
         out.append(
-            f'  <text x="{gx1 + 14:.0f}" y="{gy1 + 18:.0f}" font-size="14" '
-            f'font-weight="600" letter-spacing="1.2" '
+            f'  <text x="{gx1 + 14:.0f}" y="{gy1 + 18:.0f}" '
+            f'font-size="{GROUP_LABEL_FONT}" font-weight="600" '
+            f'letter-spacing="{GROUP_LABEL_TRACKING}" '
             f'fill="{ink}" data-role="group-label">{esc(glabel)}</text>'
         )
 

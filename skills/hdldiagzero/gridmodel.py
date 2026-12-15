@@ -56,10 +56,9 @@ def region_depth(g, infos):
     A row region spans the grid's width and a column region its height, so
     within the grid every row region crosses every column region: the
     deepest point is the deepest pile of row regions plus the deepest pile
-    of column regions. That is an upper bound - a region placed past the
-    blocks is counted as crossing even where the drawing ends first; such a
-    region also runs off the canvas. Regions that only touch edge to edge
-    do not stack."""
+    of column regions. That is an upper bound: a region placed past the
+    blocks is counted as crossing even where the drawing ends first.
+    Regions that only touch edge to edge do not stack."""
     spans = {"rows": [], "cols": []}
     for info in infos:
         span = region_span(g, info)

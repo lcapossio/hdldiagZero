@@ -1324,8 +1324,8 @@ def test_regions_clear_title() -> None:
 
 def test_hidden_region_header_fails() -> None:
     """A region header or group label belongs to no block: one a card hides
-    is TEXT_BLOCK, not excused as the card's own text, and one under the
-    legend card is TEXT_LEGEND. Both validators used to pass these."""
+    is TEXT_BLOCK, not excused as the card's own text. validate.py used to
+    pass these."""
     core = {"freq_mhz": 250, "color": "#42A5F5"}
     cases = {
         # A lane on a half row puts its header inside the row-0 block.
@@ -1344,14 +1344,16 @@ def test_hidden_region_header_fails() -> None:
                                {"id": "b", "row": 0, "col": 1, "domain": "sys"}],
                     "edges": [{"from": "a", "to": "b", "width": 8}]},
                    "TEXT_BLOCK"),
-        # A long header on the last column runs under the legend card.
-        "legend": ({"domains": {"core": core},
-                    "bands": {"dbg": {"cols": [1], "label":
-                                      "Debug and trace subsystem (always-on domain)"}},
-                    "blocks": [{"id": "cpu", "domain": "core", "row": 0, "col": 0},
-                               {"id": "trc", "domain": "core", "row": 0, "col": 1}],
-                    "edges": [{"from": "cpu", "to": "trc", "width": 32}]},
-                   "TEXT_LEGEND"),
+        # A group on a half row puts its label inside the row-0 block.
+        "group": ({"legend": False, "grid": {"gutter_y": 100},
+                   "domains": {"sys": {"freq_mhz": 100}},
+                   "groups": {"g": {"label": "memory"}},
+                   "blocks": [{"id": "a", "domain": "sys", "row": 0, "col": 0},
+                              {"id": "m", "domain": "sys", "row": 0.5, "col": 1},
+                              {"id": "c", "domain": "sys", "row": 0.5, "col": 0,
+                               "group": "g"}],
+                   "edges": [{"from": "a", "to": "m", "width": 8}]},
+                  "TEXT_BLOCK"),
     }
     with _tmpdir() as tmp:
         tmp = Path(tmp)
@@ -1371,6 +1373,80 @@ def test_hidden_region_header_fails() -> None:
             if rule not in proc.stdout:
                 FAILURES.append(f"[hidden-header] {name}: validate.py reported no "
                                 f"{rule}: {proc.stdout.strip()[:300]}")
+
+
+def test_legend_clears_region_text() -> None:
+    """A long region header or group label on the last column makes the canvas
+    wider, so the legend card (or, with no legend, the canvas edge) moves past
+    it; the renderer used to size the canvas without them, so the card hid
+    the text in every legend mode and "none" clipped it. validate.py reports
+    such text under the card as TEXT_LEGEND: moving the card back onto it in
+    the rendered SVG must fail."""
+    core = {"freq_mhz": 250, "color": "#42A5F5"}
+    blocks = [{"id": "cpu", "domain": "core", "row": 0, "col": 0},
+              {"id": "trc", "domain": "core", "row": 0, "col": 1}]
+    edges = [{"from": "cpu", "to": "trc", "width": 32}]
+    long = "Debug and trace subsystem (always-on domain)"
+    texts = {
+        "region-header": {"bands": {"dbg": {"cols": [1], "label": long}}},
+        "group-label": {"groups": {"g": {"label": long}}},
+    }
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        for role, extra in texts.items():
+            for legend in (True, "compact", "none"):
+                spec = {"legend": legend, "domains": {"core": core},
+                        "blocks": [dict(b) for b in blocks], "edges": edges, **extra}
+                if role == "group-label":
+                    spec["blocks"][1]["group"] = "g"
+                name = f"{role}_{legend}"
+                spec_path = tmp / f"clear_{name}.json"
+                out = tmp / f"clear_{name}.svg"
+                spec_path.write_text(json.dumps(spec), encoding="utf-8")
+                run([PY, RENDER, str(spec_path), str(out)], label=f"clear-{name}-render")
+                if not out.is_file():
+                    continue
+                run([PY, VALIDATE, str(out)], label=f"clear-{name}-validate")
+                hidden = [t[0] for t in _texts_both_halves(out, "light") if t[3] < 1.01]
+                if hidden:
+                    FAILURES.append(f"[legend-clear] {name}: hidden text {hidden}")
+                if legend is not True:
+                    continue
+                # Move the legend card onto the text: validate.py must notice.
+                svg_ns = "http://www.w3.org/2000/svg"
+                ET.register_namespace("", svg_ns)
+                root = ET.parse(out).getroot()
+                text = next(e for e in root.iter(f"{{{svg_ns}}}text")
+                            if e.get("data-role") == role)
+                card = next(e for e in root.iter(f"{{{svg_ns}}}rect")
+                            if e.get("data-role") == "legend")
+                card.set("x", text.get("x"))
+                card.set("y", str(float(text.get("y")) - 20))
+                moved = tmp / f"clear_{name}_moved.svg"
+                ET.ElementTree(root).write(moved, encoding="unicode")
+                proc = run([PY, VALIDATE, str(moved)], expect_rc=1,
+                           label=f"clear-{name}-moved-validate")
+                if f"TEXT_LEGEND: the legend card covers the text '{text.text}'" \
+                        not in proc.stdout:
+                    FAILURES.append(f"[legend-clear] {name}: a card over the {role} "
+                                    f"is not TEXT_LEGEND: {proc.stdout.strip()[:300]}")
+
+
+def test_validator_counts_letter_spacing() -> None:
+    """validate.py measures tracked text with its letter-spacing, which adds
+    its amount after every glyph; without it the tail of a region header or
+    group label was never checked against blocks or the legend card."""
+    validate = _skill_module("validate")
+    label = "DEBUG AND TRACE"
+    plain = ET.fromstring(f'<text x="10" y="40" font-size="14" font-weight="600">'
+                         f'{label}</text>')
+    tracked = ET.fromstring(f'<text x="10" y="40" font-size="14" font-weight="600" '
+                           f'letter-spacing="1.2">{label}</text>')
+    pb, tb = validate.text_bbox(plain), validate.text_bbox(tracked)
+    grown = (tb.x2 - tb.x1) - (pb.x2 - pb.x1)
+    if abs(grown - 1.2 * len(label)) > 1e-6:
+        FAILURES.append(f"[letter-spacing] tracked text is {grown:.2f}px wider than "
+                        f"plain, not {1.2 * len(label):.2f}")
 
 
 def _hue_sat(color: str) -> tuple:
@@ -1719,7 +1795,7 @@ def test_short_hex_skip_spec_check() -> None:
         # theme; auto used to crash summarising a table the copies had fixed.
         sections = ("domains", "roles", "bands", "lanes")
         junk = {
-            "null": ({k: None for k in sections}, []),
+            "null": ({k: None for k in sections}, ["domains is not an object"]),
             "scalar": (dict(zip(sections, (5, "abc", True, 7))),
                        [f"{k} is not an object" for k in sections]),
             "entries": ({"domains": {"a": 1}, "roles": {"r": 1}, "bands": {"b": "x"},
@@ -1727,8 +1803,8 @@ def test_short_hex_skip_spec_check() -> None:
                         ["domain 'a' is not", "role 'r' is not", "band 'b' is not",
                          "lane 'a' is not"]),
         }
-        # validate_spec reads a null table as an absent one, so a spec that
-        # passes it renders without a warning.
+        # validate_spec reads a null roles/bands/lanes table as an absent
+        # one, so only the null domains table (which it rejects) warns.
         for name, (tables, warnings) in junk.items():
             jspec = {**tables, "blocks": [{"id": "x", "row": 0, "col": 0}], "edges": []}
             jpath = tmp / f"junk_{name}.json"
@@ -1738,9 +1814,12 @@ def test_short_hex_skip_spec_check() -> None:
                             str(tmp / f"junk_{name}_{theme}.svg")],
                            label=f"junk-tables-{name}-{theme}")
                 missing = [w for w in warnings if w not in proc.stderr]
-                if not warnings and "is not an object" in proc.stderr:
+                quiet = [k for k in sections[1:] if name == "null"
+                         and f"{k} is not an object" in proc.stderr]
+                if quiet:
                     FAILURES.append(f"[non-object] {name} {theme}: warned about null "
-                                    f"tables: {proc.stderr.strip()[:300]}")
+                                    f"{quiet}, which validate_spec accepts: "
+                                    f"{proc.stderr.strip()[:300]}")
                 if missing:
                     FAILURES.append(f"[non-object] {name} {theme}: no warning {missing}: "
                                     f"{proc.stderr.strip()[:300]}")
@@ -4778,6 +4857,8 @@ def main() -> int:
     test_text_legible_over_stacked_regions()
     test_regions_clear_title()
     test_hidden_region_header_fails()
+    test_legend_clears_region_text()
+    test_validator_counts_letter_spacing()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

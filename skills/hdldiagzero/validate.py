@@ -225,6 +225,11 @@ def text_bbox(elem):
     bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
     mono = "monospace" in (elem.get("font-family", "") or "")
     width = text_box_width(s, font, bold=bold, mono=mono)
+    # letter-spacing adds its amount after every glyph, so tracked text
+    # (region headers, group labels, the title) runs past the plain estimate.
+    m = re.search(r"-?\d*\.?\d+", elem.get("letter-spacing", "") or "")
+    if m:
+        width += float(m.group(0)) * len(s)
     height = font
     if anchor == "middle":
         x -= width / 2
@@ -1279,8 +1284,9 @@ def parse_legend(path):
 
 def check_text_legend(texts, cards):
     """TEXT_LEGEND: diagram text the legend card is drawn over. The card is
-    opaque and comes after the drawing, so whatever it overlaps is hidden -
-    a long header of a region on the last column is the usual case."""
+    opaque and comes after the drawing, so whatever it overlaps is hidden.
+    render.py widens the canvas past every text it draws, region headers and
+    group labels included, so this points at an SVG edited after rendering."""
     violations = []
     for t in texts:
         if t.role not in DIAGRAM_TEXT_ROLES:
@@ -1289,9 +1295,9 @@ def check_text_legend(texts, cards):
             if rects_overlap(t.rect, card):
                 violations.append(
                     f"TEXT_LEGEND: the legend card covers the text '{t.text}' at "
-                    f"({t.cx:.0f},{t.cy:.0f}). Shorten the label, keep the region "
-                    f"to columns that hold blocks, or set \"legend\": \"compact\" "
-                    f"or \"none\"."
+                    f"({t.cx:.0f},{t.cy:.0f}). render.py places the card clear of "
+                    f"every text it draws; render the spec again instead of moving "
+                    f"the card or the text by hand."
                 )
                 break
     return violations

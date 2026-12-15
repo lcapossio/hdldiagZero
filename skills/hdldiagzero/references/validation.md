@@ -125,7 +125,7 @@ before calling the renderer.
 | `OVERLAP`    | Two arrows share the exact same route segment.              |
 | `STUB`       | Arrow shaft shorter than ~1.5x the arrowhead.               |
 | `TEXT_BLOCK` | A block overlaps text that isn't its own label (region headers and group labels belong to no block). |
-| `TEXT_LEGEND` | The legend card covers diagram text (labels, headers, notes). |
+| `TEXT_LEGEND` | The legend card covers diagram text: a block or edge label, region header or group label. |
 | `TEXT_ARROW` | An arrow passes through text that isn't its own edge label. |
 | `TEXT_TEXT`  | Two separate text labels significantly overlap.             |
 | `PORT`       | Two arrow endpoints on the same block within 12px.          |
@@ -172,6 +172,21 @@ The label is too long for its gutter. In order of cheapness:
 A block's `label` overflows its cell. Shorten the label, add a `sublabel`
 to split content vertically, or increase `cell_w` in `grid`.
 
+### TEXT_BLOCK on region headers and group labels
+A header is drawn 18px below the top edge of its lane, band or group, so a
+block reaches it when the region starts inside or just above that block:
+- a lane, band or group on a fractional row (`rows: [0.5]`, or a group whose
+  blocks sit at `row: 0.5` beside a block at `row: 0`): put the region and
+  its blocks on whole rows, or give the rows more `gutter_y`;
+- a column lane or band with `grid.margin` under 30: its header sits in the
+  top margin, so raise `margin` to 30 or more;
+- a long header that runs on into the next column's block: shorten it.
+
+### TEXT_LEGEND
+The renderer widens the canvas past every text it draws, so the legend card
+never covers one in a rendered diagram. Render the spec again instead of
+moving the card or the text by hand.
+
 ### PORT
 Too many edges share one side of a block. Either split the block into
 sub-blocks at different `(row, col)`s, or restructure topology so some
@@ -195,6 +210,10 @@ parameter name: `"width": "DATA_W"`.
 ### TEXT_ARROW
 The gutter is too crowded for the label to find clear space. Widen
 `gutter_x` / `gutter_y`, shorten the label, or move the blocks apart.
+
+Not yet checked: a wire through a region header or group label. Text with
+no owner of its own is excused next to the nearest wire, and the router does
+not yet route around headers, so look at headers that a wire runs across.
 
 ### STUB / SPACING
 Almost never with the renderer - it prices both. If they fire, it's a
