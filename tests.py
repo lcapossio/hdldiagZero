@@ -1207,6 +1207,17 @@ def test_text_legible_over_stacked_regions() -> None:
         ("white2", straddle(2, "#0D1B2A", "#FFFFFF"), True, ()),
         ("black2in", straddle(2, "#90CAF9", "#000000", cols=(0,)), True, ()),
         ("black3", straddle(3, "#90CAF9", "#000000"), False, ()),
+        # A band ending exactly where two others start only touches them:
+        # the lane plus the two is 3 deep, not 4.
+        ("touch", {"legend": False, "grid": {"gutter_x": 44},
+                   "domains": {"core": {"freq_mhz": 250, "color": "#42A5F5"}},
+                   "lanes": {"core": {"rows": [0]}},
+                   "bands": {"left": {"cols": [0], "label": ""},
+                             "r1": {"cols": [1], "label": ""},
+                             "r2": {"cols": [1], "label": ""}},
+                   "blocks": [{"id": "a", "domain": "core", "row": 0, "col": 0},
+                              {"id": "b", "domain": "core", "row": 0, "col": 1}],
+                   "edges": [{"from": "a", "to": "b", "width": 32}]}, True, ()),
         ("black8", straddle(8, "#000000", "#000000"), False, ("light", "auto")),
         ("white5", straddle(5, "#FFFFFF", "#FFFFFF"), False, ("dark", "auto")),
         ("tints", {"legend": False,
@@ -1275,37 +1286,91 @@ def test_text_legible_over_stacked_regions() -> None:
 def test_regions_clear_title() -> None:
     """A lane on the first row reaches REGION_PAD_BEFORE above its cells for
     its header. With a grid margin smaller than that it used to cover the
-    title and subtitle (3.6:1 in dark) or leave the canvas; the title area
-    now grows by the difference, and every text still reads."""
-    spec = {"title": "Small margin", "subtitle": "lane on row 0",
+    title and subtitle (its header overprinted the subtitle) or leave the
+    canvas; the title area now grows by the difference, for a lane and a
+    band alike, and every text still reads."""
+    base = {"title": "Small margin", "subtitle": "lane on row 0",
             "grid": {"margin": 8},
             "domains": {"d": {"freq_mhz": 100, "color": "#FFFFFF"}},
-            "lanes": {"d": {"rows": [0]}},
             "blocks": [{"id": "a", "domain": "d", "row": 0, "col": 0}],
             "edges": []}
+    cases = {"lane_d": {**base, "lanes": {"d": {"rows": [0]}}},
+             "band_top": {**base, "bands": {"top": {"rows": [0], "label": "top band"}}}}
     with _tmpdir() as tmp:
         tmp = Path(tmp)
-        spec_path = tmp / "title.json"
-        spec_path.write_text(json.dumps(spec), encoding="utf-8")
-        run([PY, VALIDATE_SPEC, str(spec_path)], label="title-room-spec")
-        for theme in ("light", "dark"):
-            out = tmp / f"title_{theme}.svg"
-            run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
-                label=f"title-room-{theme}")
+        for region_id, spec in cases.items():
+            spec_path = tmp / f"title_{region_id}.json"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            run([PY, VALIDATE_SPEC, str(spec_path)], label=f"title-room-spec-{region_id}")
+            for theme in ("light", "dark"):
+                out = tmp / f"title_{region_id}_{theme}.svg"
+                run([PY, RENDER, "--theme", theme, str(spec_path), str(out)],
+                    label=f"title-room-{region_id}-{theme}")
+                if not out.is_file():
+                    continue
+                root = ET.parse(out).getroot()
+                lane = next(e for e in root.iter() if e.get("id") == region_id)
+                sub = next(e for e in root.iter()
+                           if _localname(e.tag) == "text" and e.text == "lane on row 0")
+                if float(lane.get("y")) < float(sub.get("y")) + 4:
+                    FAILURES.append(f"[title-room] {region_id} {theme}: top {lane.get('y')} reaches "
+                                    f"the subtitle at baseline {sub.get('y')}")
+                for text, ink, ground, ratio, _hdr in _texts_both_halves(out, theme):
+                    if ratio < 4.5:
+                        FAILURES.append(f"[title-room] {region_id} {theme}: {text!r} {ink} is "
+                                        f"{ratio:.2f}:1 on {ground}")
+                run([PY, VALIDATE, str(out)], label=f"title-room-{region_id}-{theme}-validate")
+
+
+def test_hidden_region_header_fails() -> None:
+    """A region header or group label belongs to no block: one a card hides
+    is TEXT_BLOCK, not excused as the card's own text, and one under the
+    legend card is TEXT_LEGEND. Both validators used to pass these."""
+    core = {"freq_mhz": 250, "color": "#42A5F5"}
+    cases = {
+        # A lane on a half row puts its header inside the row-0 block.
+        "frac": ({"domains": {"core": core, "io": {"freq_mhz": 125, "color": "#FFA726"}},
+                  "lanes": {"io": {"rows": [0.5]}},
+                  "blocks": [{"id": "cpu", "domain": "core", "row": 0, "col": 0},
+                             {"id": "phy", "domain": "io", "row": 0.5, "col": 1}],
+                  "edges": [{"from": "cpu", "to": "phy", "kind": "cdc", "width": 8}]},
+                 "TEXT_BLOCK"),
+        # A column band's header sits in the top margin; with none left it
+        # lands in the first-row block.
+        "margin": ({"legend": False, "grid": {"margin": 0},
+                    "domains": {"sys": {"freq_mhz": 100}},
+                    "bands": {"fe": {"cols": [1], "label": "front end pipeline stage"}},
+                    "blocks": [{"id": "a", "row": 0, "col": 0, "domain": "sys"},
+                               {"id": "b", "row": 0, "col": 1, "domain": "sys"}],
+                    "edges": [{"from": "a", "to": "b", "width": 8}]},
+                   "TEXT_BLOCK"),
+        # A long header on the last column runs under the legend card.
+        "legend": ({"domains": {"core": core},
+                    "bands": {"dbg": {"cols": [1], "label":
+                                      "Debug and trace subsystem (always-on domain)"}},
+                    "blocks": [{"id": "cpu", "domain": "core", "row": 0, "col": 0},
+                               {"id": "trc", "domain": "core", "row": 0, "col": 1}],
+                    "edges": [{"from": "cpu", "to": "trc", "width": 32}]},
+                   "TEXT_LEGEND"),
+    }
+    with _tmpdir() as tmp:
+        tmp = Path(tmp)
+        for name, (spec, rule) in cases.items():
+            spec_path = tmp / f"hidden_{name}.json"
+            out = tmp / f"hidden_{name}.svg"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            run([PY, RENDER, str(spec_path), str(out)], label=f"hidden-{name}-render")
             if not out.is_file():
                 continue
-            root = ET.parse(out).getroot()
-            lane = next(e for e in root.iter() if e.get("id") == "lane_d")
-            sub = next(e for e in root.iter()
-                       if _localname(e.tag) == "text" and e.text == "lane on row 0")
-            if float(lane.get("y")) < float(sub.get("y")) + 4:
-                FAILURES.append(f"[title-room] {theme}: lane top {lane.get('y')} reaches "
-                                f"the subtitle at baseline {sub.get('y')}")
-            for text, ink, ground, ratio, _hdr in _texts_both_halves(out, theme):
-                if ratio < 4.5:
-                    FAILURES.append(f"[title-room] {theme}: {text!r} {ink} is "
-                                    f"{ratio:.2f}:1 on {ground}")
-            run([PY, VALIDATE, str(out)], label=f"title-room-{theme}-validate")
+            hidden = [t for t in _texts_both_halves(out, "light") if t[3] < 1.01]
+            if not hidden:
+                FAILURES.append(f"[hidden-header] {name}: no hidden text; the case "
+                                f"no longer reproduces")
+            proc = run([PY, VALIDATE, str(out)], expect_rc=1,
+                       label=f"hidden-{name}-validate")
+            if rule not in proc.stdout:
+                FAILURES.append(f"[hidden-header] {name}: validate.py reported no "
+                                f"{rule}: {proc.stdout.strip()[:300]}")
 
 
 def _hue_sat(color: str) -> tuple:
@@ -1654,8 +1719,7 @@ def test_short_hex_skip_spec_check() -> None:
         # theme; auto used to crash summarising a table the copies had fixed.
         sections = ("domains", "roles", "bands", "lanes")
         junk = {
-            "null": ({k: None for k in sections},
-                     [f"{k} is not an object" for k in sections]),
+            "null": ({k: None for k in sections}, []),
             "scalar": (dict(zip(sections, (5, "abc", True, 7))),
                        [f"{k} is not an object" for k in sections]),
             "entries": ({"domains": {"a": 1}, "roles": {"r": 1}, "bands": {"b": "x"},
@@ -1663,6 +1727,8 @@ def test_short_hex_skip_spec_check() -> None:
                         ["domain 'a' is not", "role 'r' is not", "band 'b' is not",
                          "lane 'a' is not"]),
         }
+        # validate_spec reads a null table as an absent one, so a spec that
+        # passes it renders without a warning.
         for name, (tables, warnings) in junk.items():
             jspec = {**tables, "blocks": [{"id": "x", "row": 0, "col": 0}], "edges": []}
             jpath = tmp / f"junk_{name}.json"
@@ -1672,6 +1738,9 @@ def test_short_hex_skip_spec_check() -> None:
                             str(tmp / f"junk_{name}_{theme}.svg")],
                            label=f"junk-tables-{name}-{theme}")
                 missing = [w for w in warnings if w not in proc.stderr]
+                if not warnings and "is not an object" in proc.stderr:
+                    FAILURES.append(f"[non-object] {name} {theme}: warned about null "
+                                    f"tables: {proc.stderr.strip()[:300]}")
                 if missing:
                     FAILURES.append(f"[non-object] {name} {theme}: no warning {missing}: "
                                     f"{proc.stderr.strip()[:300]}")
@@ -4708,6 +4777,7 @@ def main() -> int:
     test_validators_agree_on_narrow_labels()
     test_text_legible_over_stacked_regions()
     test_regions_clear_title()
+    test_hidden_region_header_fails()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

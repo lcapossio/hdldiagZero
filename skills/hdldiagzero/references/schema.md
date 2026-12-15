@@ -119,8 +119,9 @@ through CDCs) or `cols` (vertical, data flows left-to-right, one column per
 domain) - **exactly one** per entry. Lanes should not overlap; the renderer
 doesn't prevent visual collisions, so skip lanes when rows/cols mix domains.
 Lanes and bands together may stack at most 3 deep at any point (a row region
-crosses every column region); `validate_spec.py` rejects a deeper stack,
-because text crossing its edge could not reach 4.5:1 on both sides.
+crosses every column region); `validate_spec.py` rejects a deeper stack.
+Text crossing a stack's edge must reach 4.5:1 on both sides: 3 tints of
+the most extreme colour leave 6.1:1, 4 as little as 4.53:1.
 
 | Field  | Type   | Required | Description |
 |--------|--------|----------|-------------|

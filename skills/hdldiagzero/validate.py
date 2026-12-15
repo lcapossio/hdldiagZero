@@ -10,6 +10,7 @@ Checks:
   3. OVERLAP     - two arrow segments sharing the exact same route
   4. STUB        - arrows whose shaft is shorter than ~1.5x the arrowhead
   5. TEXT_BLOCK  - a block overlapping text that is not its own label
+                   (TEXT_LEGEND: the legend card over diagram text)
   6. TEXT_ARROW  - an arrow passing through text that is not its own edge label
   7. TEXT_TEXT   - significant overlap between two separate text labels
   8. PORT        - two arrows attaching to the same block within MIN_PORT_SEP px
@@ -952,9 +953,11 @@ def check_text_overlap(blocks, arrows, texts):
     by_id = {b.id: b for b in blocks}
     for tb in texts:
         owner_block = by_id.get(tb.owner) if tb.role == "block-label" else None
-        if owner_block is None and tb.role != "edge-label":
+        if owner_block is None and not tb.role:
             # Smallest block containing the text centroid, for SVGs whose text
-            # carries no explicit owner.
+            # carries no role at all. Text the renderer marked as anything but
+            # a block label belongs to no block: a region header or group
+            # label adopted this way was excused while a card hid it.
             for b in blocks:
                 if point_in_rect(tb.cx, tb.cy, b.rect) and (
                     owner_block is None or (b.w * b.h) < (owner_block.w * owner_block.h)
@@ -1253,6 +1256,47 @@ def check_isolated_blocks(blocks, arrows):
     return warnings
 
 
+# Text the renderer draws in the diagram itself, as opposed to the legend's
+# own rows (which carry no role) and the title.
+DIAGRAM_TEXT_ROLES = {"block-label", "edge-label", "region-header", "group-label",
+                      "note"}
+
+
+def parse_legend(path):
+    """The legend card rects the renderer marked data-role="legend"."""
+    cards = []
+    for elem in ET.parse(path).getroot().iter():
+        if localname(elem.tag) != "rect" or elem.get("data-role") != "legend":
+            continue
+        try:
+            x, y = float(elem.get("x", 0)), float(elem.get("y", 0))
+            w, h = float(elem.get("width", 0)), float(elem.get("height", 0))
+        except (TypeError, ValueError):
+            continue
+        cards.append((x, y, x + w, y + h))
+    return cards
+
+
+def check_text_legend(texts, cards):
+    """TEXT_LEGEND: diagram text the legend card is drawn over. The card is
+    opaque and comes after the drawing, so whatever it overlaps is hidden -
+    a long header of a region on the last column is the usual case."""
+    violations = []
+    for t in texts:
+        if t.role not in DIAGRAM_TEXT_ROLES:
+            continue
+        for card in cards:
+            if rects_overlap(t.rect, card):
+                violations.append(
+                    f"TEXT_LEGEND: the legend card covers the text '{t.text}' at "
+                    f"({t.cx:.0f},{t.cy:.0f}). Shorten the label, keep the region "
+                    f"to columns that hold blocks, or set \"legend\": \"compact\" "
+                    f"or \"none\"."
+                )
+                break
+    return violations
+
+
 def parse_accents(path):
     """Accent bars by owning block: {owner: [(side, (x1, y1, x2, y2))]}."""
     accents = {}
@@ -1367,6 +1411,7 @@ def main():
     violations += check_unnecessary_loops(blocks, arrows, texts)
     violations += check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h)
     violations += check_accent_text(texts, parse_accents(svg_path))
+    violations += check_text_legend(texts, parse_legend(svg_path))
 
     # Warnings describe output that is legal but probably not what was meant.
     # They never set the exit code: a non-planar topology cannot be drawn

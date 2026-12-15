@@ -788,7 +788,7 @@ def append_regions(out, regions, layers, bg, shortfalls):
             f'y="{rect[1] + REGION_HEADER_DY:.0f}" '
             f'font-size="{REGION_HEADER_FONT}" font-weight="600" '
             f'letter-spacing="{REGION_HEADER_TRACKING}" '
-            f'fill="{header}">{esc(label)}</text>'
+            f'fill="{header}" data-role="region-header">{esc(label)}</text>'
         )
 
 
@@ -862,8 +862,9 @@ def ensure_contrast(color, against, ratio=ACCENT_CONTRAST):
 
 
 def ensure_contrast_all(color, grounds, ratio=ACCENT_CONTRAST):
-    """`color` with the least lightness move that reaches `ratio` on every
-    ground at once, hue and saturation kept (see ensure_contrast).
+    """`color` moved the fewest steps toward black or white (each step 1% of
+    the way, as in ensure_contrast) that reach `ratio` on every ground at
+    once, hue and saturation kept.
 
     Grounds can lie on both sides of mid-grey - text running from bare canvas
     onto a stack of tints - so each step tries darker and lighter alike
@@ -908,12 +909,14 @@ def sanitize_unchecked(spec, quiet=False):
     """Make what --skip-spec-check lets through drawable, in place.
 
     render() runs it once on the spec it read; build_svg runs it again for
-    other callers, which finds nothing left to change. validate_spec rejects
-    all of this; without it the renderer either crashed or drew something
-    other than what it measured:
-    - a domains/roles/bands/lanes table that is not an object (null
-      included) is replaced by an empty one, and an entry in one that is not
-      an object is dropped (both used to raise AttributeError or TypeError);
+    other callers, which finds nothing left to change. A null
+    domains/roles/bands/lanes table means no table, as validate_spec reads
+    it, and becomes an empty one silently. validate_spec rejects the rest;
+    without this the renderer either crashed or drew something other than
+    what it measured:
+    - a table that is not an object is replaced by an empty one, and an
+      entry in one that is not an object is dropped (both used to raise
+      AttributeError or TypeError);
     - an empty colour ("", null, false, 0) is removed, so the default applies
       (a band wrote fill="" and was painted black but measured grey);
     - any other colour that is not #RGB or #RRGGBB becomes UNPARSED_COLOR, the
@@ -927,6 +930,9 @@ def sanitize_unchecked(spec, quiet=False):
         if section not in spec:
             continue
         entries = spec[section]
+        if entries is None:
+            spec[section] = {}
+            continue
         if not isinstance(entries, dict):
             warn(f"{section} is not an object; ignored.")
             spec[section] = {}
@@ -1448,7 +1454,7 @@ def build_svg(spec, theme_name, quiet=False):
         out.append(
             f'  <text x="{gx1 + 14:.0f}" y="{gy1 + 18:.0f}" font-size="14" '
             f'font-weight="600" letter-spacing="1.2" '
-            f'fill="{ink}">{esc(glabel)}</text>'
+            f'fill="{ink}" data-role="group-label">{esc(glabel)}</text>'
         )
 
     for b in blocks:

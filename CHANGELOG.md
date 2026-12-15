@@ -47,17 +47,27 @@ reader had two colour keys to decode and every block was drawn equally loud.
   grey. A domain given only a `border` tints its lane in that hue too. Every
   lane and band is drawn before any header, so none covers another's header,
   and each header, wire label and group label is held to 4.5:1 against every
-  blend of canvas and tints under it, stacked bands included: its ink is the
-  least lightness move that clears all of them at once.
+  blend of canvas and tints under it, stacked bands included: its ink is
+  moved toward black or white, whichever clears all of them at once in
+  fewer steps.
 - `validate_spec.py` rejects lanes and bands stacked more than 3 deep at any
   point (a row region crosses every column region). Text crossing the edge
-  of a stack has to read on both sides of it, and past 3 tints of black or
-  white no ink is sure to: with 3 the best ink clears 6.1:1 in dark and
-  8.8:1 in light, with 5 only 3.5:1 in dark. Under `--skip-spec-check` a
-  deeper stack is drawn with the best ink and a warning naming the text.
+  of a stack has to read on both sides of it. With 3 tints of the most
+  extreme colour the best ink still clears 6.1:1 in dark and 8.8:1 in
+  light; 4 can leave 4.53:1, so 3 keeps a margin; 5 white lanes on dark
+  leave 3.5:1. Under `--skip-spec-check` a deeper stack is drawn with the
+  best ink and a warning naming the text.
 - A row lane or band on the first row no longer covers the title and
-  subtitle when `grid.margin` is under 30px (the subtitle read 3.6:1 in
-  dark): the title area grows to make room for the region's header padding.
+  subtitle when `grid.margin` is under 30px (its header overprinted the
+  subtitle): the title area grows to make room for the region's header
+  padding.
+- Region headers and group labels are marked in the SVG
+  (`data-role="region-header"` / `"group-label"`), and `validate.py` no
+  longer counts them as text of the block under them, so a header a card
+  hides is a `TEXT_BLOCK` violation instead of passing: a lane on a
+  fractional row, or a column region's header with `grid.margin` under 30px.
+  A new `TEXT_LEGEND` violation reports diagram text under the legend card,
+  such as a long header of a region on the last column.
 - `tests.py` measures every rendered text pixel by pixel over the tints and
   cards drawn under it, in both halves of an `auto` diagram, and fails a
   text a card drawn later hides. Bars and swatches are read from rendered

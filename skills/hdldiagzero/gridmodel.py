@@ -30,7 +30,8 @@ REGION_PAD_AFTER = 14
 # lightens the canvas, and text crossing the edge of a stack must read on the
 # bare canvas and on the stack alike: three tints of the most extreme colour
 # still leave an ink that clears 4.5:1 on both (6.1:1 in dark, 8.8:1 in
-# light), four leave 4.5:1 with no margin and five none (3.5:1 in dark).
+# light), four as little as 4.53:1, and five white lanes on the dark canvas
+# 3.5:1. Three keeps a margin over the hard limit of four.
 MAX_REGION_DEPTH = 3
 
 
@@ -53,9 +54,12 @@ def region_depth(g, infos):
     """The most region tints stacked at any one point.
 
     A row region spans the grid's width and a column region its height, so
-    every row region crosses every column region: the deepest point is the
-    deepest pile of row regions plus the deepest pile of column regions.
-    Regions that only touch edge to edge do not stack."""
+    within the grid every row region crosses every column region: the
+    deepest point is the deepest pile of row regions plus the deepest pile
+    of column regions. That is an upper bound - a region placed past the
+    blocks is counted as crossing even where the drawing ends first; such a
+    region also runs off the canvas. Regions that only touch edge to edge
+    do not stack."""
     spans = {"rows": [], "cols": []}
     for info in infos:
         span = region_span(g, info)

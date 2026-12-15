@@ -731,7 +731,8 @@ def _check_region_depth(spec):
 
     Each tint shifts the ground a header, wire label or group label sits on,
     and a text crossing the edge of a stack has to read on both sides of it.
-    Past MAX_REGION_DEPTH tints no ink is sure to clear 4.5:1 on both."""
+    Three tints of the most extreme colour leave an ink 6.1:1 on both, four
+    as little as 4.53:1, five none that reaches 4.5:1 (see MAX_REGION_DEPTH)."""
     infos = [info for section in ("lanes", "bands")
              for info in (spec.get(section) or {}).values()]
     depth = region_depth(grid_of(spec), infos)
@@ -740,7 +741,7 @@ def _check_region_depth(spec):
     return [(
         f"regions: {depth} lanes/bands overlap at one point; at most "
         f"{MAX_REGION_DEPTH} may (a row region crosses every column region). "
-        f"Past that, text crossing the edge of the stack cannot reach 4.5:1 "
+        f"Text crossing the edge of a deeper stack is not sure to reach 4.5:1 "
         f"contrast on both sides. Merge bands that mark the same thing, or "
         f"split their rows/cols so fewer cover one cell."
     )]

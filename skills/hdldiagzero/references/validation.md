@@ -82,10 +82,12 @@ before calling the renderer.
   in 0.25 steps; optional `color` / `border` values are `#RRGGBB`. `label`
   may be an empty string or null to suppress the band header.
 - At most 3 lanes and bands may overlap at any point, counting a row region
-  as crossing every column region. Each tint shifts the ground a header or
-  wire label sits on, and text crossing the edge of a deeper stack cannot
-  reach 4.5:1 on both sides of it (with five black or white tints the best
-  ink manages 3.5:1). Merge bands that mark the same thing.
+  as crossing every column region (an upper bound: a region drawn past the
+  blocks is counted as crossing too). Each tint shifts the ground a header
+  or wire label sits on, and text crossing the edge of a stack has to read
+  on both sides of it. Three tints of the most extreme colour still leave
+  6.1:1; four can leave 4.53:1, so three keeps a margin; five white lanes on
+  the dark canvas leave 3.5:1. Merge bands that mark the same thing.
 - `legend`, if present, is a boolean or one of `"right"`, `"compact"`,
   `"none"`.
 
@@ -122,7 +124,8 @@ before calling the renderer.
 | `SPACING`    | Two parallel arrows < 15px apart (look like one line).      |
 | `OVERLAP`    | Two arrows share the exact same route segment.              |
 | `STUB`       | Arrow shaft shorter than ~1.5x the arrowhead.               |
-| `TEXT_BLOCK` | A block overlaps text that isn't its own label.             |
+| `TEXT_BLOCK` | A block overlaps text that isn't its own label (region headers and group labels belong to no block). |
+| `TEXT_LEGEND` | The legend card covers diagram text (labels, headers, notes). |
 | `TEXT_ARROW` | An arrow passes through text that isn't its own edge label. |
 | `TEXT_TEXT`  | Two separate text labels significantly overlap.             |
 | `PORT`       | Two arrow endpoints on the same block within 12px.          |
