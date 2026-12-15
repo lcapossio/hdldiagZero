@@ -177,15 +177,17 @@ A header is drawn 18px below the top edge of its lane, band or group, so a
 block reaches it when the region starts inside or just above that block:
 - a lane, band or group on a fractional row (`rows: [0.5]`, or a group whose
   blocks sit at `row: 0.5` beside a block at `row: 0`): put the region and
-  its blocks on whole rows, or give the rows more `gutter_y`;
+  its blocks on whole rows;
 - a column lane or band with `grid.margin` under 30: its header sits in the
-  top margin, so raise `margin` to 30 or more;
-- a long header that runs on into the next column's block: shorten it.
+  top margin, so raise `margin` to 30 or more.
 
 ### TEXT_LEGEND
-The renderer widens the canvas past every text it draws, so the legend card
-never covers one in a rendered diagram. Render the spec again instead of
-moving the card or the text by hand.
+The renderer widens the canvas past region headers, group labels and wire
+labels, and `validate_spec.py` keeps block labels inside their blocks, so in
+a checked diagram the legend card covers none of them. A block label that
+overflows its block (rendered with `--skip-spec-check`) can reach under the
+card: shorten it, or add a `sublabel`. Otherwise the SVG was edited after
+rendering; render the spec again.
 
 ### PORT
 Too many edges share one side of a block. Either split the block into
