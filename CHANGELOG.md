@@ -103,7 +103,9 @@ reader had two colour keys to decode and every block was drawn equally loud.
   malformed input (groups, rows/cols values, blocks, edges) can still crash
   the renderer; that is what the spec check is for.
 - `render.py` writes LF line endings on every OS, so a sample rendered on
-  Windows matches the tracked one.
+  Windows matches the tracked one, and carries its own copy of Python
+  3.12's HLS conversion, so Python 3.10 and 3.11 pick the same 8-bit
+  colours (their `colorsys` differs in the last bit, gh-106498).
 
 Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
 rendered in both themes, block rectangles, wire paths and canvas sizes are

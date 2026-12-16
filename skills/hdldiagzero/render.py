@@ -30,7 +30,6 @@ not cross on the way out of a block.
 """
 
 import argparse
-import colorsys
 import copy
 import hashlib
 import itertools
@@ -862,6 +861,48 @@ def _hex(rgb):
     return "#" + "".join(f"{round(c):02x}" for c in rgb)
 
 
+# HLS conversion as in CPython 3.12's colorsys. Python 3.10 and 3.11 compute
+# the saturation of a light colour as rangec / (2 - sumc), which differs from
+# 3.12's rangec / (2 - maxc - minc) in the last bit (gh-106498); a lightness
+# step landing on a rounding boundary then picks a different 8-bit ink, so
+# the same spec drew a different colour on each Python. Kept here so every
+# supported Python draws the same diagram.
+def _rgb_to_hls(r, g, b):
+    maxc, minc = max(r, g, b), min(r, g, b)
+    sumc, rangec = maxc + minc, maxc - minc
+    lit = sumc / 2.0
+    if minc == maxc:
+        return 0.0, lit, 0.0
+    sat = rangec / sumc if lit <= 0.5 else rangec / (2.0 - maxc - minc)
+    rc, gc, bc = ((maxc - c) / rangec for c in (r, g, b))
+    if r == maxc:
+        hue = bc - gc
+    elif g == maxc:
+        hue = 2.0 + rc - bc
+    else:
+        hue = 4.0 + gc - rc
+    return (hue / 6.0) % 1.0, lit, sat
+
+
+def _hls_to_rgb(hue, lit, sat):
+    if sat == 0.0:
+        return lit, lit, lit
+    m2 = lit * (1.0 + sat) if lit <= 0.5 else lit + sat - (lit * sat)
+    m1 = 2.0 * lit - m2
+
+    def channel(h):
+        h %= 1.0
+        if h < 1.0 / 6.0:
+            return m1 + (m2 - m1) * h * 6.0
+        if h < 0.5:
+            return m2
+        if h < 2.0 / 3.0:
+            return m1 + (m2 - m1) * (2.0 / 3.0 - h) * 6.0
+        return m1
+
+    return channel(hue + 1.0 / 3.0), channel(hue), channel(hue - 1.0 / 3.0)
+
+
 def mix_hex(a, b, t):
     """`a` blended toward `b` by t (0 gives a, 1 gives b)."""
     return _hex(x + (y - x) * t for x, y in zip(_rgb(a), _rgb(b)))
@@ -885,12 +926,12 @@ def ensure_contrast(color, against, ratio=ACCENT_CONTRAST):
     src = _rgb(color)
     if contrast_ratio(_hex(src), against) >= ratio:
         return _hex(src)
-    hue, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in src))
+    hue, light, sat = _rgb_to_hls(*(c / 255 for c in src))
     darken = _relative_luminance(*_rgb(against)) > 0.18
     for step in range(1, 101):
         t = step / 100
         lit = light * (1 - t) if darken else light + (1 - light) * t
-        cand = _hex(c * 255 for c in colorsys.hls_to_rgb(hue, lit, sat))
+        cand = _hex(c * 255 for c in _hls_to_rgb(hue, lit, sat))
         if contrast_ratio(cand, against) >= ratio:
             return cand
     return "#000000" if darken else "#ffffff"
@@ -912,7 +953,7 @@ def ensure_contrast_all(color, grounds, ratio=ACCENT_CONTRAST):
     src = _hex(_rgb(color))
     if worst(src) >= ratio:
         return src
-    hue, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in _rgb(src)))
+    hue, light, sat = _rgb_to_hls(*(c / 255 for c in _rgb(src)))
     # Ties go the way ensure_contrast would turn for the hardest ground.
     hardest = min(grounds, key=lambda g: contrast_ratio(src, g))
     first_dark = _relative_luminance(*_rgb(hardest)) > 0.18
@@ -921,7 +962,7 @@ def ensure_contrast_all(color, grounds, ratio=ACCENT_CONTRAST):
         t = step / 100
         for darken in (first_dark, not first_dark):
             lit = light * (1 - t) if darken else light + (1 - light) * t
-            cand = _hex(c * 255 for c in colorsys.hls_to_rgb(hue, lit, sat))
+            cand = _hex(c * 255 for c in _hls_to_rgb(hue, lit, sat))
             if worst(cand) >= ratio:
                 return cand
             if worst(cand) > worst(best):
