@@ -119,14 +119,25 @@ before calling the renderer.
 | `PERPENDICULAR` | An arrow endpoint leaves/enters along the block edge.    |
 | `LOOP`       | A route detours even though a clear direct connection exists. |
 | `CANVAS_BOUNDS` | A block, label, or arrow extends past the canvas edge and is clipped. |
+| `SELF_CROSSING` | A wire crosses, touches or doubles back over its own path. |
 
 ## Fix recipes
 
 ### CROSSING
-The router goes around blocks, so this means it found no clear channel at all
-and fell back to a direct route (`render.py` warns on stderr when that
-happens). Give it room: widen `gutter_x` / `gutter_y`, or move the crowded
-blocks apart. Do **not** answer this with `route.points`.
+The router goes around blocks. When no channel keeps the clearance, it routes
+again closer to the blocks, at half the clearance and then at a few pixels
+(stderr: `warning: no clear channel for ...`). That can cost SPACING, OVERLAP
+or an `ARROW_NEAR_BLOCK` warning, but never a CROSSING. A CROSSING has one of
+two causes:
+
+- The spec drew the wire itself: `route.mode: "direct"` or `route.points` run
+  straight where they are told, blocks or not. Drop the override and let the
+  router place the wire.
+- There was no path around the blocks at all, and the renderer fell back to
+  a direct route (stderr: `warning: no path at all for ...`). Give it room:
+  widen `gutter_x` / `gutter_y`, or move the crowded blocks apart.
+
+Do **not** answer either with more `route.points`.
 
 ### TEXT_BLOCK on edge labels
 The label is too long for its gutter. In order of cheapness:
@@ -185,11 +196,20 @@ block `x/y/width/height` values, or prefer `route.mode` when a standard route
 is enough.
 
 ### PERPENDICULAR
-Almost always explicit `route.points`: the router leaves and enters
-perpendicular by construction. The one other source is the fallback the
-renderer draws for an edge the search could not place at all - that prints a
-`warning: no clear channel for ...` on stderr, so check there before hunting
-the JSON. A route point on a block's left/right side
+Usually explicit `route.points`: the router leaves and enters perpendicular,
+with end segments over 4px, wherever the blocks leave room. A straight
+wire between two blocks 4px apart or less fails too (with STUB): move them
+apart. Two other sources print a warning on stderr, so check there before
+hunting the JSON:
+
+- `warning: no room to bend for ...`: a block stands so close to a port, in
+  front of it or just off its line, that the wire has to bend within 4px of
+  it. Usually two facing blocks whose ports do not line up. Move the blocks apart, or line them up
+  so the ports meet straight on.
+- `warning: no path at all for ...`: the fallback the renderer draws for an
+  edge the search could not place at all. Give it room, as for CROSSING.
+
+A route point on a block's left/right side
 must connect to a horizontal segment; a point on a top/bottom side must connect
 to a vertical segment. The segment must point outward from the block before it
 turns. Add a short stub:
@@ -207,6 +227,11 @@ the `from_side` / `to_side` hint instead; on a `net` member, neither applies -
 the router owns the trunk). If the detour exists to
 avoid a text label, prefer moving the label with `label.dx` / `label.dy`;
 block-to-block geometry should stay direct.
+
+### SELF_CROSSING
+With `route.points`, a waypoint turns the wire back across or along its
+own path: drop it. On a routed wire it is a router bug - report it with the
+spec; as a stopgap, move the blocks so the wire has a plainer path.
 
 ### CANVAS_BOUNDS
 Something is drawn outside the canvas and gets clipped. The renderer already
@@ -230,6 +255,15 @@ Two wires cross. The router prices crossings heavily, so this means the layout
 left no channel - or the topology is genuinely non-planar, in which case the
 crossing is correct and should stay. Try reordering the blocks so the two
 wires run in different channels.
+
+### ARROW_NEAR_BLOCK
+A wire passes within 6px of a block it does not connect to, where it is hard
+to tell from the block's border. The router keeps 12px and only comes closer
+for a wire with no channel that wide; stderr's `no clear channel` names every
+routed wire drawn closer than 12px to a foreign block, net members included.
+Hand-routed, `direct` and fallback wires are only reported here. Widen
+`gutter_x` / `gutter_y`, or move the blocks so the wire has a channel. With
+hand-written `route.points`, move the waypoints off the block.
 
 ### ISOLATED
 A block no wire touches. Usually an edge was dropped; a diagram that draws a

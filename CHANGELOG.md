@@ -1,5 +1,91 @@
 # Changelog
 
+## 1.3.1
+
+### Routing
+
+- Crossings now cost the router something. It prices a wire one lattice step
+  at a time, and every routed wire lies on lattice lines, so a crossing always
+  fell on a node at the end of a step - where the strict crossing test, meant
+  for whole wires, never counts one. `CROSS_COST` was effectively zero. The
+  router now charges a crossing on the step that reaches it. In
+  `sample_soc` the interconnect's two AXI-L wires nest instead of crossing
+  twice (1 ARROW_CROSSING warning to 0). `sample_opentitan_depth2` keeps its
+  8 warnings, with one crossing point fewer (10 to 9).
+- A wire no longer runs along its own block's face. The search exempted a
+  wire's endpoint blocks from their clearance halo, so it could reach the
+  face line and slide along it, leaving a zero-length end segment drawn on
+  the border (PERPENDICULAR). Endpoint blocks now keep the halo (less a
+  hair, since the stubs sit on its edge), so wires leave and enter square.
+  Where two wired blocks stand closer than two clearances, their halos
+  shrink for that wire only, just enough to let its stubs out.
+- Where the block at a wire's other end stands closer than two clearances
+  ahead of a port - squarely in front of it, or wired on the face looking
+  back - the port's stub stops halfway across the gap instead of 12px out.
+  Two facing ports at different heights now bend once, down the middle,
+  rather than leaving a 3px end segment (PERPENDICULAR), and both ends agree
+  on the line, so the wire never has to cross its own first run to reach the
+  port. Any other block ahead, in front of the port or just off its line,
+  holds the stub 7px off it (halfway in a narrower gap), so unrelated wires
+  leaving two facing blocks keep separate lines and a block just off the
+  line no longer traps the stub. A stub is never cut to an end of 4px or
+  less, too short to read as perpendicular, unless the full stub would pass
+  closer than 3px to the block, where no search could leave it; the distance
+  is to the whole stub, so a thin block across the port line is never
+  jumped. A block 6px or less in front of a port still leaves the stub too
+  close to it to be left, and the wire falls back (stderr:
+  `no path at all`). A block too close to bend more than 4px from the port
+  leaves an end segment too short to read as perpendicular; the render says
+  so (stderr: `no room to bend`).
+- A net member may leave its trunk anywhere past the first 4px, and starts
+  from the stub the trunk was actually drawn from. A 12px cut-off, and a
+  stub recomputed for each member's own target, made members go round and
+  cross their own trunk where a block stood close to the source port.
+- A wire with no channel that keeps the clearance is searched again at half
+  the clearance, then at 3px (stderr: `no clear channel`) - never at zero,
+  where a wire drawn in the seam between two blocks vanishes into both
+  borders. The direct fallback, which ignores blocks and so could draw
+  straight through one, is now only for a wire with no path around the
+  blocks at all (stderr: `no path at all`). `no clear channel` names every
+  routed wire drawn closer than the clearance to a block it does not end
+  on, including a net member that rides a squeezed trunk; hand-routed,
+  `direct` and fallback wires are left to the validator.
+
+### Validation
+
+- New warning `ARROW_NEAR_BLOCK`: a wire passing under 6px from a block it
+  does not connect to, where it is hard to tell from the border. The blocks
+  a wire connects come from the SVG's `data-from` / `data-to`.
+- `validation.md`: a CROSSING can also come from a spec's own `direct` or
+  `route.points` wire, not only from the fallback.
+- New violation `SELF_CROSSING`: a wire that crosses, touches or doubles
+  back over its own path. No other rule compares a wire with itself, and a
+  net member is exempt from the others against its own trunk, so a member
+  looping across its trunk passed. A closed outline, a path that lifts the
+  pen to a new point, and a curve (read as its chord) are not checked.
+- CROSSING takes a wire's blocks from `data-from` / `data-to` too. Judged by
+  where the wire ends, a hand-routed wire straight through a block, into a
+  port within 4px of that block's face, counted the block as its own and
+  went unreported. A name that matches no block, or a missing one, falls
+  back to where that end lies.
+- Legend swatches are recognised by an id starting with `legend`, in every
+  rule. Several rules skipped any wire with `legend` anywhere in its id, so
+  every wire of a block named, say, `legend_src` went unchecked.
+
+### Known issue
+
+- Pricing crossings moved some wires onto a block's stub line. Where a face
+  carries ports closer than the router's 20px lane separation, a wire into
+  one of them can share a short run with a wire leaving its neighbour
+  (OVERLAP). Across 257 stress specs, OVERLAP rose from 26 to 47 against
+  1.3.0, while PERPENDICULAR fell from 154 to 0 and CROSSING from 15 to 2.
+  On 300 specs with blocks a few pixels apart, measured against pricing
+  crossings alone, the endpoint halos and stub rules leave OVERLAP level
+  (35 to 34) but draw more wires closer than 15px (SPACING 417 to 436),
+  while blind fallbacks fell from 128 wires to 57 and PERPENDICULAR from 71
+  to 54. A gap under about 30px between facing blocks cannot hold two
+  wires 15px apart.
+
 ## 1.3.0
 
 ### Diagram language

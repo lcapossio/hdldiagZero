@@ -52,7 +52,7 @@ from gridmodel import (
     block_rect,
     grid_of,
 )
-from routing import Lattice, route_all_edges
+from routing import MIN_END_SEGMENT, Lattice, route_all_edges, short_end
 
 FONT_STACK = ("ui-sans-serif, system-ui, -apple-system, 'Segoe UI', "
               "Roboto, 'Helvetica Neue', Arial, sans-serif")
@@ -902,8 +902,16 @@ def build_svg(spec, theme_name, quiet=False):
             "net": edge_nets[idx],
         })
         request_edge.append(idx)
-    searched, junctions = route_all_edges(lattice, requests, fixed_paths)
+    searched, junctions, cramped = route_all_edges(lattice, requests, fixed_paths)
     searched_by_edge = dict(zip(request_edge, searched))
+    squeezed = [
+        f"{routed[idx][0]['from']} -> {routed[idx][0]['to']}"
+        for idx, tight in zip(request_edge, cramped) if tight
+    ]
+    no_bend_room = [
+        f"{routed[idx][0]['from']} -> {routed[idx][0]['to']}"
+        for idx, pts in zip(request_edge, searched) if pts and short_end(pts)
+    ]
     # Where each net member leaves its tree, in final (post-title) coordinates.
     junction_by_edge = {
         idx: (j[0], j[1] + content_y0)
@@ -953,12 +961,31 @@ def build_svg(spec, theme_name, quiet=False):
                 own = tail
         label_paths[eid] = own
 
-    if unroutable and not quiet:
+    if squeezed and not quiet:
         print(
             "warning: no clear channel for "
+            + ", ".join(squeezed)
+            + " - routed closer to a block than the clearance. Widen "
+            "`grid.gutter_x` / `gutter_y`, or move the blocks apart.",
+            file=sys.stderr,
+        )
+    if no_bend_room and not quiet:
+        print(
+            "warning: no room to bend for "
+            + ", ".join(no_bend_room)
+            + " - a block stands so close to a port, in front of it or just "
+            f"off its line, that the wire bends within {MIN_END_SEGMENT:.0f}px "
+            "of the port and does not read as leaving the block "
+            "perpendicularly. Move the blocks apart, or line two facing "
+            "blocks up so their ports meet straight on.",
+            file=sys.stderr,
+        )
+    if unroutable and not quiet:
+        print(
+            "warning: no path at all for "
             + ", ".join(unroutable)
-            + " - fell back to a direct route. Widen `grid.gutter_x` / "
-            "`gutter_y`, or move the blocks apart.",
+            + " - fell back to a direct route, which can cross blocks. Widen "
+            "`grid.gutter_x` / `gutter_y`, or move the blocks apart.",
             file=sys.stderr,
         )
 

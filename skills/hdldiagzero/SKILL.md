@@ -70,6 +70,6 @@ python <skill>/render.py docs/architecture.json docs/architecture.svg
 python <skill>/validate.py docs/architecture.svg
 ```
 
-Fix JSON issues and rerun. To nudge a single wire that routes legally but reads badly, set `from_side` / `to_side` on that edge rather than moving a block (which re-routes every wire on it). Violations fail the run; warnings (`ARROW_CROSSING`, `ISOLATED`) do not - read them, act if the fix is a better layout, and move on if the topology genuinely needs a crossing. Cap geometry fixes at 3 attempts (the first render plus up to three retries); every fix is a change to block placement or to the grid, never to coordinates. Use `references/validation.md` for recipes.
+Fix JSON issues and rerun. To nudge a single wire that routes legally but reads badly, set `from_side` / `to_side` on that edge rather than moving a block (which re-routes every wire on it). Violations fail the run; warnings (`ARROW_CROSSING`, `ARROW_NEAR_BLOCK`, `ISOLATED`) do not - read them, act if the fix is a better layout, and move on if the topology genuinely needs a crossing. Cap geometry fixes at 3 attempts (the first render plus up to three retries); every fix is a change to block placement or to the grid, never to coordinates. Use `references/validation.md` for recipes.
 
 8. Final response: one or two sentences with top module, block count, clock-domain count, validator status, and links to both files.

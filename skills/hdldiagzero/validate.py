@@ -26,11 +26,15 @@ Checks:
                    collinear, facing each other, and have clear space.
  14. CANVAS_BOUNDS - a block, text label, or arrow extends past the SVG canvas
                    edge and is clipped by the viewBox.
+ 15. SELF_CROSSING - an arrow crosses, touches or doubles back over its own
+                   path.
 
 Warnings (reported, but never fail the run - these describe legal output that
 is probably not what was meant):
-  ARROW_CROSSING - two wires cross each other.
-  ISOLATED       - a block that no wire attaches to.
+  ARROW_CROSSING  - two wires cross each other.
+  ARROW_NEAR_BLOCK - a wire passes within NEAR_BLOCK_GAP px of a block it
+                   does not connect to, where it reads as part of the border.
+  ISOLATED        - a block that no wire attaches to.
 
 Exit code: 1 if there is at least one violation, else 0. Writes a structured
 report to stdout that the calling agent can feed back into the next generation
@@ -76,6 +80,7 @@ BITWIDTH_MIN_ARROW_LEN = 50.0  # px - arrows shorter than this are exempt from b
 LOOP_EXCESS = 10.0       # px - one small Manhattan nudge before calling a loop
 CANVAS_BOUNDS_TOL = 2.0  # px - content within this of the canvas edge isn't clipped
 CLEARANCE_SLACK = 1.0    # px - endpoint attachment slack on top of EDGE_TOLERANCE
+NEAR_BLOCK_GAP = 6.0     # px - half the router's 12px clearance; closer reads as border
 
 SVG_NS = "http://www.w3.org/2000/svg"
 NS = {"svg": SVG_NS}
@@ -108,10 +113,25 @@ class Arrow:
     # data-net: members of one net share their trunk on purpose, so overlap,
     # spacing, crossing and shared-port checks do not apply between them.
     net: str = ""
+    # False for a path that lifts the pen (a moveto to a new point) or has
+    # curves, which parse_path reduces to chords: SELF_CROSSING cannot judge
+    # it as one straight-segment wire.
+    single: bool = True
 
 
 def same_net(a, b):
     return bool(a.net) and a.net == b.net
+
+
+def is_legend(arrow):
+    """A swatch in the legend key, not a wire of the drawing.
+
+    The renderer names them legend-arrow-<kind>; SVGs from elsewhere are
+    matched by the same id prefix as legend blocks. A prefix, not a
+    substring: edge ids are built from block ids, and an edge to a block
+    named 'legend_src' is still a wire.
+    """
+    return arrow.id.lower().startswith("legend")
 
 
 @dataclass
@@ -216,8 +236,11 @@ def text_bbox(elem):
     )
 
 
-def parse_path(d):
-    """Parse SVG path 'd' to a list of (x,y) waypoints. Curves -> endpoints only."""
+def parse_path(d, lifts=None):
+    """Parse SVG path 'd' to a list of (x,y) waypoints. Curves -> endpoints only.
+
+    When *lifts* is a list, the index of every point a moveto jumps to (away
+    from the current point, after the first) is appended to it."""
     tokens = _PATH_TOKEN.findall(d)
     points = []
     cx = cy = 0.0
@@ -247,6 +270,8 @@ def parse_path(d):
             x = take_num(); y = take_num()
             if rel and points:
                 x += cx; y += cy
+            if lifts is not None and points and (x, y) != (cx, cy):
+                lifts.append(len(points))
             cx, cy = x, y
             sx, sy = cx, cy
             points.append((cx, cy))
@@ -380,7 +405,8 @@ def parse_svg(path):
             pass
         if tag == "path":
             d = elem.get("d", "")
-            pts = parse_path(d)
+            lifts = []
+            pts = parse_path(d, lifts)
             if len(pts) < 2:
                 continue
             aid = elem.get("id", f"path{len(arrows)}")
@@ -389,6 +415,7 @@ def parse_svg(path):
                 from_id=elem.get("data-from", "") or "",
                 to_id=elem.get("data-to", "") or "",
                 net=elem.get("data-net", "") or "",
+                single=not lifts and not re.search(r"[CcSsQqTtAa]", d),
             ))
         elif tag == "line":
             try:
@@ -482,7 +509,7 @@ def check_floating_endpoints(blocks, arrows):
     """Every real arrow must begin and end on some block edge."""
     violations = []
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for which, endpoint in (("start", a.points[0]), ("end", a.points[-1])):
             b, _side = endpoint_block_side(endpoint, blocks)
@@ -497,14 +524,132 @@ def check_floating_endpoints(blocks, arrows):
     return violations
 
 
+def wire_blocks(arrow, blocks):
+    """Ids of the blocks a wire connects, one per end.
+
+    The renderer names them in data-from / data-to; trust a name over
+    geometry, or a wire ending within EDGE_TOLERANCE of a foreign block
+    would count as attached to it and could run through it unreported. An
+    end with no name, or a name that matches no block (SVGs from elsewhere),
+    falls back to the blocks whose edge that end lies on.
+    """
+    ids = {b.id for b in blocks}
+    out = set()
+    for name, end in ((arrow.from_id, arrow.points[0]), (arrow.to_id, arrow.points[-1])):
+        if name in ids:
+            out.add(name)
+        else:
+            out.update(b.id for b in blocks if endpoint_on_rect(end, b.rect))
+    return out
+
+
+def check_self_crossings(arrows):
+    """Report a wire that crosses, touches or doubles back over itself.
+
+    Nothing else catches one: every other wire rule compares two different
+    arrows, and a net member is exempt from them against its own trunk. A
+    wire meeting its own path is never a better drawing - it could have
+    turned at the meeting point - so it is a router bug or a stray
+    waypoint, and it reads as a junction that is not there.
+    """
+    violations = []
+    for a in arrows:
+        if is_legend(a) or not a.single:
+            continue
+        p0, p1 = a.points[0], a.points[-1]
+        if abs(p0[0] - p1[0]) + abs(p0[1] - p1[1]) < 1e-6:
+            continue    # a closed outline, not a wire
+        # A repeated waypoint draws nothing; dropping it keeps the wire's
+        # real neighbours adjacent.
+        segs = [s for s in segments(a)
+                if abs(s[0][0] - s[1][0]) + abs(s[0][1] - s[1][1]) > 1e-6]
+        hit = None
+        for i, s1 in enumerate(segs):
+            for j in range(i + 1, len(segs)):
+                s2 = segs[j]
+                if j == i + 1:
+                    # Neighbours share a corner; they only collide by
+                    # reversing along one line.
+                    hit = reversal(s1, s2)
+                elif all(is_axis(s) for s in (s1, s2)):
+                    hit = axis_meet(s1, s2)
+                else:
+                    hit = any_meet(s1, s2)
+                if hit is not None:
+                    break
+            if hit is not None:
+                break
+        if hit is not None:
+            violations.append(
+                f"SELF_CROSSING: arrow '{a.id}' runs into its own path near "
+                f"({hit[0]:.0f},{hit[1]:.0f}): it crosses, touches or doubles "
+                f"back over itself. With `route.points`, drop the waypoint "
+                f"that turns back; otherwise report it as a router bug."
+            )
+    return violations
+
+
+def is_axis(seg):
+    return (abs(seg[0][0] - seg[1][0]) < 1e-6) or (abs(seg[0][1] - seg[1][1]) < 1e-6)
+
+
+def reversal(s1, s2, min_len=0.5):
+    """The shared corner when s2 turns straight back along s1 by at least
+    *min_len* px, or None. Any slope."""
+    (ax, ay), (bx, by) = s1
+    cx, cy = s2[1]
+    v1x, v1y, v2x, v2y = bx - ax, by - ay, cx - bx, cy - by
+    n1, n2 = math.hypot(v1x, v1y), math.hypot(v2x, v2y)
+    if min(n1, n2) < min_len:
+        return None
+    if abs(v1x * v2y - v1y * v2x) > 1e-6 * n1 * n2:
+        return None
+    return (bx, by) if v1x * v2x + v1y * v2y < 0 else None
+
+
+def any_meet(s1, s2, tol=1e-6):
+    """A point two straight segments of any slope share (ends included), or
+    None. Collinear segments meet at the middle of their overlap."""
+    (ax, ay), (bx, by) = s1
+    (cx, cy), (dx, dy) = s2
+    rx, ry, sx, sy = bx - ax, by - ay, dx - cx, dy - cy
+    den = rx * sy - ry * sx
+    qx, qy = cx - ax, cy - ay
+    if abs(den) < tol:
+        if abs(qx * ry - qy * rx) > tol * max(1.0, abs(rx) + abs(ry)):
+            return None    # parallel, apart
+        rr = rx * rx + ry * ry
+        if rr < tol:
+            return None
+        t0 = (qx * rx + qy * ry) / rr
+        t1 = ((dx - ax) * rx + (dy - ay) * ry) / rr
+        lo, hi = max(0.0, min(t0, t1)), min(1.0, max(t0, t1))
+        if lo > hi + tol:
+            return None
+        t = (lo + hi) / 2
+        return (ax + t * rx, ay + t * ry)
+    t = (qx * sy - qy * sx) / den
+    u = (qx * ry - qy * rx) / den
+    if -tol <= t <= 1 + tol and -tol <= u <= 1 + tol:
+        return (ax + t * rx, ay + t * ry)
+    return None
+
+
+def axis_meet(s1, s2, tol=1e-3):
+    """A point two axis-aligned segments share (ends included), or None."""
+    lo_x = max(min(s1[0][0], s1[1][0]), min(s2[0][0], s2[1][0]))
+    hi_x = min(max(s1[0][0], s1[1][0]), max(s2[0][0], s2[1][0]))
+    lo_y = max(min(s1[0][1], s1[1][1]), min(s2[0][1], s2[1][1]))
+    hi_y = min(max(s1[0][1], s1[1][1]), max(s2[0][1], s2[1][1]))
+    if lo_x <= hi_x + tol and lo_y <= hi_y + tol:
+        return ((lo_x + hi_x) / 2, (lo_y + hi_y) / 2)
+    return None
+
+
 def check_crossings(blocks, arrows):
     violations = []
     for a in arrows:
-        connected = set()
-        for ep in (a.points[0], a.points[-1]):
-            for b in blocks:
-                if endpoint_on_rect(ep, b.rect):
-                    connected.add(b.id)
+        connected = wire_blocks(a, blocks)
         for seg in segments(a):
             for b in blocks:
                 if b.id in connected:
@@ -532,7 +677,7 @@ def check_perpendicular_ports(blocks, arrows):
     """
     violations = []
     for a in arrows:
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         if len(a.points) < 2:
             continue
@@ -577,7 +722,7 @@ def check_perpendicular_ports(blocks, arrows):
 
 def direct_route_has_channel_conflict(direct, arrow, arrows, texts):
     for other in arrows:
-        if (other is arrow or other.id.startswith("legend-arrow")
+        if (other is arrow or is_legend(other)
                 or same_net(arrow, other)):
             # A straight member wire would run along its own net's trunk,
             # which is sharing, not a conflict.
@@ -606,7 +751,7 @@ def check_unnecessary_loops(blocks, arrows, texts):
     """
     violations = []
     for a in arrows:
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         if len(a.points) < 3:
             continue
@@ -737,10 +882,10 @@ def check_overlapping_segments(arrows):
     violations = []
     seen = set()
     for i, a in enumerate(arrows):
-        if a.id.startswith("legend-arrow"):
+        if is_legend(a):
             continue
         for b in arrows[i + 1:]:
-            if b.id.startswith("legend-arrow") or same_net(a, b):
+            if is_legend(b) or same_net(a, b):
                 continue
             for s1 in segments(a):
                 for s2 in segments(b):
@@ -924,8 +1069,8 @@ def arrow_midpoint(arrow):
 
 def check_bitwidth_labels(arrows, texts):
     """Each long arrow must have a text label (containing a digit) within
-    TEXT_LABEL_PROXIMITY of its path. Short arrows and ones with 'legend' in
-    their id are exempt (they're typically swatches in a key)."""
+    TEXT_LABEL_PROXIMITY of its path. Short arrows and legend swatches
+    (is_legend) are exempt."""
     violations = []
     arrow_owned_texts = {a.id: [] for a in arrows}
     for tb in texts:
@@ -945,7 +1090,7 @@ def check_bitwidth_labels(arrows, texts):
     for a in arrows:
         if path_length(a) < BITWIDTH_MIN_ARROW_LEN:
             continue
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         labels = arrow_owned_texts[a.id]
         if not any(t.strip() for t in labels):
@@ -968,7 +1113,7 @@ def check_diagonal_arrows(arrows):
     violations = []
     seen = set()
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for (x1, y1), (x2, y2) in segments(a):
             if abs(x1 - x2) > 0.5 and abs(y1 - y2) > 0.5:
@@ -988,7 +1133,7 @@ def check_diagonal_arrows(arrows):
 def check_stub_arrows(arrows, markers):
     violations = []
     for a in arrows:
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         if not a.marker_id or a.marker_id not in markers:
             continue
@@ -1017,10 +1162,10 @@ def check_arrow_crossings(arrows):
     warnings = []
     seen = set()
     for i, a in enumerate(arrows):
-        if "legend" in a.id.lower():
+        if is_legend(a):
             continue
         for b in arrows[i + 1:]:
-            if "legend" in b.id.lower() or same_net(a, b):
+            if is_legend(b) or same_net(a, b):
                 continue
             if (a.id, b.id) in seen:
                 continue
@@ -1042,6 +1187,42 @@ def check_arrow_crossings(arrows):
     return warnings
 
 
+def check_arrows_near_blocks(blocks, arrows):
+    """Report wires passing closer than NEAR_BLOCK_GAP to a foreign block.
+
+    The router keeps a 12px clearance, and only gives it up for a wire that
+    has no channel that wide. A wire a few pixels off a block border it does
+    not connect to is hard to tell from the border, and a wire in a seam
+    between two blocks can vanish into both. A warning: the wire is legal and
+    may be the only path, but the layout usually has a better answer. Running
+    into a block is a CROSSING; this rule only covers the gap outside it.
+    """
+    warnings = []
+    for a in arrows:
+        if is_legend(a):
+            continue
+        connected = wire_blocks(a, blocks)
+        for b in blocks:
+            if b.id in connected:
+                continue
+            segs = segments(a)
+            # A wire into the block (or along its border, which seg_rect_clip
+            # counts as inside) is a CROSSING, reported there. One that only
+            # touches a corner is the closest near miss there is: 0px.
+            if any(seg_rect_clip(seg, b.rect) for seg in segs):
+                continue
+            near = [seg_rect_dist(seg, b.rect) for seg in segs]
+            near = [g for g in near if g < NEAR_BLOCK_GAP - 1e-6]
+            if near:
+                warnings.append(
+                    f"ARROW_NEAR_BLOCK: arrow '{a.id}' passes {min(near):.0f}px "
+                    f"from block '{b.label}', which it does not connect to "
+                    f"(the router keeps 12px). Widen the gutter it runs in, "
+                    f"or move the blocks so it has a clear channel."
+                )
+    return warnings
+
+
 def check_isolated_blocks(blocks, arrows):
     """Report blocks no wire touches.
 
@@ -1054,7 +1235,7 @@ def check_isolated_blocks(blocks, arrows):
     for b in blocks:
         touched = False
         for a in arrows:
-            if "legend" in a.id.lower():
+            if is_legend(a):
                 continue
             for pt in (a.points[0], a.points[-1]):
                 if endpoint_on_rect(pt, b.rect, tol=EDGE_TOLERANCE + CLEARANCE_SLACK):
@@ -1121,6 +1302,7 @@ def main():
 
     violations = []
     violations += check_crossings(blocks, arrows)
+    violations += check_self_crossings(arrows)
     violations += check_spacing(arrows)
     violations += check_overlapping_segments(arrows)
     violations += check_stub_arrows(arrows, markers)
@@ -1140,6 +1322,7 @@ def main():
     # into hand-editing the SVG, which is exactly what this skill forbids.
     warnings = []
     warnings += check_arrow_crossings(arrows)
+    warnings += check_arrows_near_blocks(blocks, arrows)
     warnings += check_isolated_blocks(blocks, arrows)
 
     summary = (

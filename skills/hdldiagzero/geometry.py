@@ -97,10 +97,14 @@ def inflate(rect, pad):
 
 
 def seg_rect_clip(seg, rect):
-    """Does the segment cross the rectangle's interior? (Liang-Barsky.)
+    """Does the segment overlap the closed rectangle for more than a point?
+    (Liang-Barsky.)
 
-    Used for both orthogonal and arbitrary segments. A segment that only runs
-    along a rectangle edge does not count as crossing it.
+    Used for both orthogonal and arbitrary segments. A segment running along
+    a rectangle edge counts - it lies in the closed rectangle for its whole
+    shared length - while one that only touches it at a single point (a
+    corner, or an endpoint on an edge) does not. The router leans on the
+    first: a wire laid on a halo's edge is inside the halo.
     """
     (px1, py1), (px2, py2) = seg
     x1, y1, x2, y2 = rect
