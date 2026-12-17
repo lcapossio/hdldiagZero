@@ -1,50 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="2004" height="532" viewBox="0 0 2004 532" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" style="background:#f8fafc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2004" height="532" viewBox="0 0 2004 532" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" style="background:#ffffff">
   <title>Application SoC top-level (depth 1)</title>
   <defs>
-    <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1f2937"/></marker>
-    <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#374151"/></marker>
-    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#5C5C00"/></marker>
-    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#0D47A1"/></marker>
-    <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#00796B"/></marker>
-    <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#6A1B9A"/></marker>
-    <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#B45309"/></marker>
-    <marker id="ah-open" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.5,0.5 L0.5,5.5 L8,3 z" fill="#f8fafc" stroke="#1f2937" stroke-width="1"/></marker>
-    <linearGradient id="grad-cpu_axi" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#42A5F5"/><stop offset="50%" stop-color="#66BB6A"/></linearGradient>
-    <linearGradient id="grad-ddr_ctrl" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#66BB6A"/><stop offset="50%" stop-color="#EF5350"/></linearGradient>
-    <linearGradient id="grad-apb_br" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#66BB6A"/><stop offset="50%" stop-color="#FFA726"/></linearGradient>
+    <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
+    <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
+    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M1,0.8 L7.4,3 L1,5.2" fill="none" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.8 L0.6,5.2 L7.6,3 z" fill="#ffffff" stroke="#1e293b" stroke-width="0.8" stroke-linejoin="round"/></marker>
+    <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
+    <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
+    <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
   </defs>
-  <rect width="2004" height="532" fill="#f8fafc" id="_canvas_bg"/>
-  <text x="866.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#1f2937" letter-spacing="0.2">Application SoC top-level (depth 1)</text>
-  <rect id="cpu" x="36" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="cpu" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">Cortex-A53 x2</text>
-  <text data-role="block-label" data-owner="cpu" x="146" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">dual-core</text>
-  <rect id="l2" x="396" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="l2" x="506" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">L2 cache</text>
-  <text data-role="block-label" data-owner="l2" x="506" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">1 MB shared</text>
-  <rect id="cpu_axi" x="756" y="66" width="220" height="90" fill="url(#grad-cpu_axi)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="cpu_axi" x="866" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">CPU AXI bridge</text>
-  <text data-role="block-label" data-owner="cpu_axi" x="866" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">clock bridge</text>
-  <rect id="ic" x="1116" y="66" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="ic" x="1226" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">AXI Interconnect</text>
-  <rect id="sram" x="1476" y="66" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="sram" x="1586" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">OCM</text>
-  <text data-role="block-label" data-owner="sram" x="1586" y="125" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">256 KB on-chip</text>
-  <rect id="dma" x="396" y="236" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="dma" x="506" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">DMA</text>
-  <text data-role="block-label" data-owner="dma" x="506" y="295" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">8 channels</text>
-  <rect id="ddr_ctrl" x="1116" y="236" width="220" height="90" fill="url(#grad-ddr_ctrl)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="ddr_ctrl" x="1226" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">DDR4 Ctrl</text>
-  <text data-role="block-label" data-owner="ddr_ctrl" x="1226" y="295" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">PHY + ctrl</text>
-  <rect id="ddr3" x="1476" y="236" width="220" height="90" fill="#EF5350" stroke="#424242" stroke-width="1.4" rx="8" stroke-dasharray="7,4" data-role="block"/>
-  <text data-role="block-label" data-owner="ddr3" x="1586" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">DDR4 SDRAM</text>
-  <text data-role="block-label" data-owner="ddr3" x="1586" y="295" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">off-chip</text>
-  <rect id="apb_br" x="396" y="406" width="220" height="90" fill="url(#grad-apb_br)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="apb_br" x="506" y="449" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">APB bridge</text>
-  <text data-role="block-label" data-owner="apb_br" x="506" y="465" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">axi -&gt; apb</text>
-  <rect id="periph" x="756" y="406" width="220" height="90" fill="#FFA726" stroke="#E65100" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="periph" x="866" y="449" text-anchor="middle" font-size="18" font-weight="600" fill="#1f2937">Peripherals</text>
-  <text data-role="block-label" data-owner="periph" x="866" y="465" text-anchor="middle" font-size="15" font-style="italic" fill="#1f2937" opacity="0.85">UART x4 / SPI x2 / I2C / GPIO</text>
+  <rect width="2004" height="532" fill="#ffffff" id="_canvas_bg"/>
+  <text x="866.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#0f172a" letter-spacing="0.2">Application SoC top-level (depth 1)</text>
+  <rect id="cpu" x="36" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="38" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="cpu" data-side="left"/>
+  <text data-role="block-label" data-owner="cpu" x="146" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Cortex-A53 x2</text>
+  <text data-role="block-label" data-owner="cpu" x="146" y="125" text-anchor="middle" font-size="15" fill="#334155">dual-core</text>
+  <rect id="l2" x="396" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="398" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="l2" data-side="left"/>
+  <text data-role="block-label" data-owner="l2" x="506" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">L2 cache</text>
+  <text data-role="block-label" data-owner="l2" x="506" y="125" text-anchor="middle" font-size="15" fill="#334155">1 MB shared</text>
+  <rect id="cpu_axi" x="756" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="758" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="cpu_axi" data-side="left"/>
+  <rect x="970" y="78" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="cpu_axi" data-side="right"/>
+  <text data-role="block-label" data-owner="cpu_axi" x="866" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">CPU AXI bridge</text>
+  <text data-role="block-label" data-owner="cpu_axi" x="866" y="125" text-anchor="middle" font-size="15" fill="#334155">clock bridge</text>
+  <rect id="ic" x="1116" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1118" y="78" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="ic" data-side="left"/>
+  <text data-role="block-label" data-owner="ic" x="1226" y="116" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">AXI Interconnect</text>
+  <rect id="sram" x="1476" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1478" y="78" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="sram" data-side="left"/>
+  <text data-role="block-label" data-owner="sram" x="1586" y="109" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">OCM</text>
+  <text data-role="block-label" data-owner="sram" x="1586" y="125" text-anchor="middle" font-size="15" fill="#334155">256 KB on-chip</text>
+  <rect id="dma" x="396" y="236" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="398" y="248" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="dma" data-side="left"/>
+  <text data-role="block-label" data-owner="dma" x="506" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">DMA</text>
+  <text data-role="block-label" data-owner="dma" x="506" y="295" text-anchor="middle" font-size="15" fill="#334155">8 channels</text>
+  <rect id="ddr_ctrl" x="1116" y="236" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1118" y="248" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="ddr_ctrl" data-side="left"/>
+  <rect x="1330" y="248" width="4" height="66" rx="2" fill="#ea1a16" data-role="accent" data-owner="ddr_ctrl" data-side="right"/>
+  <text data-role="block-label" data-owner="ddr_ctrl" x="1226" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">DDR4 Ctrl</text>
+  <text data-role="block-label" data-owner="ddr_ctrl" x="1226" y="295" text-anchor="middle" font-size="15" fill="#334155">PHY + ctrl</text>
+  <rect id="ddr3" x="1476" y="236" width="220" height="90" fill="#ffffff" stroke="#475569" stroke-width="1.2" rx="8" stroke-dasharray="7,4" data-role="block"/>
+  <rect x="1478" y="248" width="4" height="66" rx="2" fill="#ea1a16" data-role="accent" data-owner="ddr3" data-side="left"/>
+  <text data-role="block-label" data-owner="ddr3" x="1586" y="279" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">DDR4 SDRAM</text>
+  <text data-role="block-label" data-owner="ddr3" x="1586" y="295" text-anchor="middle" font-size="15" fill="#334155">off-chip</text>
+  <rect id="apb_br" x="396" y="406" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="398" y="418" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="apb_br" data-side="left"/>
+  <rect x="610" y="418" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="apb_br" data-side="right"/>
+  <text data-role="block-label" data-owner="apb_br" x="506" y="449" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">APB bridge</text>
+  <text data-role="block-label" data-owner="apb_br" x="506" y="465" text-anchor="middle" font-size="15" fill="#334155">axi -&gt; apb</text>
+  <rect id="periph" x="756" y="406" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="758" y="418" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="periph" data-side="left"/>
+  <text data-role="block-label" data-owner="periph" x="866" y="449" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Peripherals</text>
+  <text data-role="block-label" data-owner="periph" x="866" y="465" text-anchor="middle" font-size="15" fill="#334155">UART x4 / SPI x2 / I2C / GPIO</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
     <rect width="2004" height="532" fill="#ffffff"/>
     <rect x="278.2" y="86.0" width="95.7" height="19.0" fill="#000000"/>
@@ -57,39 +66,43 @@
     <rect x="842.1" y="222.0" width="70.7" height="19.0" fill="#000000"/>
     <rect x="644.6" y="441.0" width="70.7" height="19.0" fill="#000000"/>
   </mask>
-  <path id="edge_cpu_to_l2" d="M 256.0,111.0 L 396.0,111.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="cpu" data-to="l2"/>
-  <path id="edge_l2_to_cpu_axi" d="M 616.0,111.0 L 756.0,111.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="l2" data-to="cpu_axi"/>
-  <path id="edge_cpu_axi_to_ic" d="M 976.0,111.0 L 988.0,111.0 L 988.0,88.5 L 1116.0,88.5" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="cpu_axi" data-to="ic"/>
-  <path id="edge_ic_to_sram" d="M 1336.0,111.0 L 1476.0,111.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="sram"/>
-  <path id="edge_ic_to_dma" d="M 1116.0,111.0 L 1011.0,111.0 L 1011.0,196.0 L 628.0,196.0 L 628.0,281.0 L 616.0,281.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="dma"/>
-  <path id="edge_ic_to_ddr_ctrl" d="M 1226.0,156.0 L 1226.0,236.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="ddr_ctrl"/>
-  <path id="edge_ddr_ctrl_to_ddr3" d="M 1336.0,281.0 L 1476.0,281.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ddr_ctrl" data-to="ddr3"/>
-  <path id="edge_ic_to_apb_br" d="M 1116.0,133.5 L 1104.0,133.5 L 1104.0,216.0 L 651.0,216.0 L 651.0,436.0 L 616.0,436.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="apb_br"/>
-  <path id="edge_apb_br_to_periph" d="M 616.0,466.0 L 744.0,466.0 L 744.0,451.0 L 756.0,451.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="apb_br" data-to="periph"/>
-  <text data-role="edge-label" data-owner="edge_cpu_to_l2" x="326.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 128b</text>
-  <text data-role="edge-label" data-owner="edge_l2_to_cpu_axi" x="686.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 128b</text>
-  <text data-role="edge-label" data-owner="edge_cpu_axi_to_ic" x="1052.0" y="78.2" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 128b</text>
-  <text data-role="edge-label" data-owner="edge_ic_to_sram" x="1406.0" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 64b</text>
-  <text data-role="edge-label" data-owner="edge_ic_to_dma" x="819.5" y="185.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-L 32b</text>
-  <text data-role="edge-label" data-owner="edge_ic_to_ddr_ctrl" x="1279.8" y="201.2" text-anchor="middle" font-size="15" fill="#1f2937">AXI-MM 256b</text>
-  <text data-role="edge-label" data-owner="edge_ddr_ctrl_to_ddr3" x="1406.0" y="270.8" text-anchor="middle" font-size="15" fill="#1f2937">DQ/CK/cmd</text>
-  <text data-role="edge-label" data-owner="edge_ic_to_apb_br" x="877.5" y="236.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-L 32b</text>
-  <text data-role="edge-label" data-owner="edge_apb_br_to_periph" x="680.0" y="455.8" text-anchor="middle" font-size="15" fill="#1f2937">AXI-L 32b</text>
+  <path id="edge_cpu_to_l2" d="M 256.0,111.0 L 396.0,111.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="cpu" data-to="l2"/>
+  <path id="edge_l2_to_cpu_axi" d="M 616.0,111.0 L 756.0,111.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="l2" data-to="cpu_axi"/>
+  <path id="edge_cpu_axi_to_ic" d="M 976.0,111.0 L 988.0,111.0 L 988.0,88.5 L 1116.0,88.5" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="cpu_axi" data-to="ic"/>
+  <path id="edge_ic_to_sram" d="M 1336.0,111.0 L 1476.0,111.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="sram"/>
+  <path id="edge_ic_to_dma" d="M 1116.0,111.0 L 1011.0,111.0 L 1011.0,196.0 L 628.0,196.0 L 628.0,281.0 L 616.0,281.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="dma"/>
+  <path id="edge_ic_to_ddr_ctrl" d="M 1226.0,156.0 L 1226.0,236.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="ddr_ctrl"/>
+  <path id="edge_ddr_ctrl_to_ddr3" d="M 1336.0,281.0 L 1476.0,281.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ddr_ctrl" data-to="ddr3"/>
+  <path id="edge_ic_to_apb_br" d="M 1116.0,133.5 L 1104.0,133.5 L 1104.0,216.0 L 651.0,216.0 L 651.0,436.0 L 616.0,436.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ic" data-to="apb_br"/>
+  <path id="edge_apb_br_to_periph" d="M 616.0,466.0 L 744.0,466.0 L 744.0,451.0 L 756.0,451.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)" mask="url(#edge-label-clearance)" data-role="edge" data-from="apb_br" data-to="periph"/>
+  <text data-role="edge-label" data-owner="edge_cpu_to_l2" x="326.0" y="100.8" text-anchor="middle" font-size="15" fill="#334155">AXI-MM 128b</text>
+  <text data-role="edge-label" data-owner="edge_l2_to_cpu_axi" x="686.0" y="100.8" text-anchor="middle" font-size="15" fill="#334155">AXI-MM 128b</text>
+  <text data-role="edge-label" data-owner="edge_cpu_axi_to_ic" x="1052.0" y="78.2" text-anchor="middle" font-size="15" fill="#334155">AXI-MM 128b</text>
+  <text data-role="edge-label" data-owner="edge_ic_to_sram" x="1406.0" y="100.8" text-anchor="middle" font-size="15" fill="#334155">AXI-MM 64b</text>
+  <text data-role="edge-label" data-owner="edge_ic_to_dma" x="819.5" y="185.8" text-anchor="middle" font-size="15" fill="#334155">AXI-L 32b</text>
+  <text data-role="edge-label" data-owner="edge_ic_to_ddr_ctrl" x="1279.8" y="201.2" text-anchor="middle" font-size="15" fill="#334155">AXI-MM 256b</text>
+  <text data-role="edge-label" data-owner="edge_ddr_ctrl_to_ddr3" x="1406.0" y="270.8" text-anchor="middle" font-size="15" fill="#334155">DQ/CK/cmd</text>
+  <text data-role="edge-label" data-owner="edge_ic_to_apb_br" x="877.5" y="236.8" text-anchor="middle" font-size="15" fill="#334155">AXI-L 32b</text>
+  <text data-role="edge-label" data-owner="edge_apb_br_to_periph" x="680.0" y="455.8" text-anchor="middle" font-size="15" fill="#334155">AXI-L 32b</text>
   <rect id="legend_card" x="1748" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend"/>
-  <text x="1868" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4">Clock domains</text>
-  <rect x="1762" y="86" width="22" height="14" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.2" rx="2"/>
-  <text x="1794" y="98" font-size="13" fill="#1f2937">cpu  1500 MHz</text>
-  <rect x="1762" y="108" width="22" height="14" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.2" rx="2"/>
-  <text x="1794" y="120" font-size="13" fill="#1f2937">axi  500 MHz</text>
-  <rect x="1762" y="130" width="22" height="14" fill="#EF5350" stroke="#B71C1C" stroke-width="1.2" rx="2"/>
-  <text x="1794" y="142" font-size="13" fill="#1f2937">ddr  800 MHz</text>
-  <rect x="1762" y="152" width="22" height="14" fill="#FFA726" stroke="#E65100" stroke-width="1.2" rx="2"/>
-  <text x="1794" y="164" font-size="13" fill="#1f2937">apb  100 MHz</text>
-  <text x="1868" y="192" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4">Connection styles</text>
-  <path id="legend-arrow-axi-mm" d="M 1762,211.0 L 1804,211.0" stroke="#1f2937" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)"/>
-  <text x="1814" y="216" font-size="13" fill="#1f2937">AXI-MM data bus</text>
-  <path id="legend-arrow-axi-lite" d="M 1762,233.0 L 1804,233.0" stroke="#0D47A1" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)"/>
-  <text x="1814" y="238" font-size="13" fill="#1f2937">AXI4-Lite control</text>
-  <path id="legend-arrow-generic" d="M 1762,255.0 L 1804,255.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)"/>
-  <text x="1814" y="260" font-size="13" fill="#1f2937">Generic / discrete</text>
+  <text x="1868" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Clock domains</text>
+  <rect x="1762" y="86" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1764" y="89" width="4" height="8" rx="1" fill="#0b77cf" data-role="legend-accent" data-owner="cpu  1500 MHz"/>
+  <text x="1794" y="98" font-size="13" fill="#0f172a">cpu  1500 MHz</text>
+  <rect x="1762" y="108" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1764" y="111" width="4" height="8" rx="1" fill="#3b843e" data-role="legend-accent" data-owner="axi  500 MHz"/>
+  <text x="1794" y="120" font-size="13" fill="#0f172a">axi  500 MHz</text>
+  <rect x="1762" y="130" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1764" y="133" width="4" height="8" rx="1" fill="#ea1a16" data-role="legend-accent" data-owner="ddr  800 MHz"/>
+  <text x="1794" y="142" font-size="13" fill="#0f172a">ddr  800 MHz</text>
+  <rect x="1762" y="152" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1764" y="155" width="4" height="8" rx="1" fill="#aa6500" data-role="legend-accent" data-owner="apb  100 MHz"/>
+  <text x="1794" y="164" font-size="13" fill="#0f172a">apb  100 MHz</text>
+  <text x="1868" y="192" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Connection styles</text>
+  <path id="legend-arrow-axi-mm" d="M 1762,211.0 L 1804,211.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-solid)"/>
+  <text x="1814" y="216" font-size="13" fill="#0f172a">AXI-MM data bus</text>
+  <path id="legend-arrow-axi-lite" d="M 1762,233.0 L 1804,233.0" stroke="#1e293b" stroke-width="2.5" fill="none" marker-end="url(#ah-axil)"/>
+  <text x="1814" y="238" font-size="13" fill="#0f172a">AXI4-Lite control</text>
+  <path id="legend-arrow-generic" d="M 1762,255.0 L 1804,255.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)"/>
+  <text x="1814" y="260" font-size="13" fill="#0f172a">Generic / discrete</text>
 </svg>

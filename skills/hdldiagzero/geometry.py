@@ -58,6 +58,17 @@ def text_width(s, font_size, bold=False, mono=False):
     return w * BOLD_WIDTH_RATIO if bold else w
 
 
+# A box is never narrower than one average glyph: "I" or "1" measures under
+# a third of an em, but the ink still needs room around it.
+MIN_TEXT_EM = 0.6
+
+
+def text_box_width(s, font_size, bold=False, mono=False):
+    """Width both validators box *s* at: its advance, at least MIN_TEXT_EM."""
+    return max(text_width(s, font_size, bold=bold, mono=mono),
+               font_size * MIN_TEXT_EM)
+
+
 def text_rect_from_baseline(lx, ly, text_w, text_h):
     """Bounding box of centred text drawn with its baseline at (lx, ly)."""
     return (

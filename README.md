@@ -1,6 +1,6 @@
 # hdldiagZero
 
-An agent skill that turns an HDL / RTL / SoC architecture description into a clean SVG block diagram. Color-codes blocks by clock domain, distinguishes AXI and TileLink variants, draws CDC blocks with a split fill, omits clock / reset / JTAG / debug clutter by default, and validates the output geometry so lines never pass through blocks.
+An agent skill that turns an HDL / RTL / SoC architecture description into a clean SVG block diagram. Marks each block's clock domain with a colour bar, distinguishes AXI and TileLink variants, gives a clock-crossing block a bar for each of its two domains, omits clock / reset / JTAG / debug clutter by default, and validates the output geometry so lines never pass through blocks.
 
 The skill is packaged as a Claude Code plugin: the runtime files live under [skills/hdldiagzero/](skills/hdldiagzero/) and are described by [.claude-plugin/plugin.json](.claude-plugin/plugin.json) and [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json). Claude Code users install via the marketplace flow; other agent runtimes (Codex, custom) can use [install.py](install.py) for a direct copy.
 
@@ -27,7 +27,7 @@ python render.py --theme dark spec.json out.svg
 python validate.py out.svg
 ```
 
-Each validator exits 0 on PASS, 1 when validation reports violations, and 2 for usage / parse errors. The spec validator may print non-fatal authoring hints (such as unused legend domains or a likely reversed CDC split) while still exiting 0. The SVG validator prints the exact violation count in stdout; one bad route may trigger multiple reports. Each violation prints with coordinates so the agent (or a human) can adjust the JSON.
+Each validator exits 0 on PASS, 1 when validation reports violations, and 2 for usage / parse errors. The spec validator may print non-fatal authoring hints (such as unused legend domains or a CDC block whose two domain bars face the wrong neighbours) while still exiting 0. The SVG validator prints the exact violation count in stdout; one bad route may trigger multiple reports. Each violation prints with coordinates so the agent (or a human) can adjust the JSON.
 
 ## Sample Output
 
@@ -130,8 +130,8 @@ Dark mode:
 ## Features
 
 - **JSON-spec-driven render**: the agent extracts a small architecture spec; the renderer (`render.py`) produces the SVG. The renderer owns geometry - the agent doesn't pick coordinates.
-- **Clock-domain coloring** with a tuned Material-tone palette. Each domain has a separate fill and dark border. CDC blocks (`domain_b: ...`) use `cdc_side` to place the second domain on the `left`, `right`, `top`, or `bottom` half nearest its connected neighbors.
-- **External / off-chip blocks** (`external: true`) use neutral grey without a domain; when clocked, they can retain a domain fill and use a dashed border to preserve the chip-boundary distinction.
+- **Clock domains in one colour channel**. Blocks are neutral cards with a colour bar inside one edge for their clock domain; colour means nothing else, so the domains stand out. The bar takes the domain's `color` in both themes, with only its lightness moved just far enough to reach 4.5:1 contrast against the card, so any palette reads, Material yellow and pale tints included. CDC blocks (`domain_b: ...`) get a bar per domain: `domain_b` on the `cdc_side` face (`left`, `right`, `top` or `bottom`) nearest its connected neighbours, `domain` on the face opposite.
+- **External / off-chip blocks** (`external: true`) are cards with a dashed edge; a clocked one keeps its domain bar.
 - **Edge-side external blocks** with optional `side` hints (`left`, `right`, `top`, `bottom`) so I/O blocks can sit on canvas edges and expose inward-facing ports.
 - **Per-block sizing** with optional `w` / `h` overrides for compact leaves or larger hub blocks, while `grid.cell_w` / `grid.cell_h` remain the diagram-wide defaults.
 - **Quarter-step placement** with `row` / `col` values like `1.25` or `2.5` for pulling related blocks closer together without compressing the whole diagram.
@@ -139,18 +139,18 @@ Dark mode:
 - **Functional background bands** (`bands`) and clock-domain lanes (`lanes`) for broad visual grouping, plus `legend: false` / `legend: compact` when large diagrams should spend the canvas on architecture instead of keys.
 - **Explicit extraction guidance** so clean architecture defaults can be overridden for implementation-detail diagrams without adding inert renderer metadata.
 - **Function colouring** (`roles` + per-block `role`) for single-clock designs, where colouring by the one clock domain would carry no information; the legend lists them under *Functions*.
-- **Edge styles per kind**: `axi-mm`, `axi-lite`, `axi-stream`, `tilelink`, `cdc` (purple dashed), `control` (amber dashed, controller-to-stage sequencing), `generic`. Distinct strokes and arrowheads, plus a connection-styles legend below the clock-domain legend.
+- **Edge styles per kind**, in neutral ink so they never compete with the domain colours: buses are heavy and told apart by the head: `axi-mm` and `tilelink` filled (TileLink labelled `TL`), `axi-lite` an open triangle, `axi-stream` an open chevron; `cdc` is dashed, `control` (controller-to-stage sequencing) dotted, and `generic` thin. A connection-styles legend sits below the clock-domain legend.
 - **Obstacle-aware orthogonal routing**: an A* search over the free channels between blocks. Wires go *around* blocks rather than through them, keep clear of each other, and pay for corners and crossings, so specs never need hand-written waypoints - none of the sample specs in this repo has one.
 - **Geometry-ordered ports**: connections leave a block side in the order the connected blocks sit, so a fan-out doesn't cross itself on the way out.
 - **Port-side hints** (`from_side` / `to_side` on an edge) name the face a wire leaves or enters when the router's choice is legal but reads badly. They name a face, never a coordinate - the router still finds the path, and a hint on one end leaves the other to geometry.
-- **WCAG-style text contrast**: block text auto-flips between light and dark by relative-luminance contrast so labels read on every fill, including CDC gradients.
-- **Light, dark and auto themes** (`theme` in the JSON or `--theme` on the CLI). Dark mode uses pure black canvas with brightened accent colors for arrows, labels, and external blocks. `auto` is one SVG that follows the viewer's `prefers-color-scheme` - the right choice for a README, which GitHub shows in both themes.
+- **WCAG AA contrast**: in both themes every text, domain bar, legend swatch and region header clears 4.5:1, and wires and block edges 3:1. Region headers, wire labels and group labels are held to 4.5:1 against every blend of lane and band tints under them; `validate_spec.py` allows at most 3 tints to stack, which keeps that always possible. This holds for diagrams `validate.py` passes; it reports text that overlaps other text, runs off the canvas, or sits under a block or the legend card. A wire running across a region header or group label is not reported yet. A domain colour keeps its hue; only its lightness moves until it passes. Region and legend-card outlines are deliberately faint and are not held to 3:1. `tests.py` measures text, bars, swatches and headers on rendered output.
+- **Light, dark and auto themes** (`theme` in the JSON or `--theme` on the CLI). Dark mode uses a near-black canvas with slightly lighter cards and light ink. `auto` is one SVG that follows the viewer's `prefers-color-scheme` - the right choice for a README, which GitHub shows in both themes.
 - **Edge bitwidth labels** at the bend midpoint, with a subtle pill mask so the line doesn't pierce the text.
 - **Optional blocks and module names**: `optional: true` draws a dotted border for generate/parameter-gated blocks (with a legend row); `mono: true` sets the module name in monospace. In a multi-line block the first line is the name and the rest are set lighter.
 - **Subtitle and notes**: a `subtitle` line under the title and `notes` footnotes under the drawing, for design-wide context and caveats.
 - **Fan-out nets** (`net` on edges): one controller driving several stages draws as a shared trunk from a single port with junction dots at each branch, not as parallel wires; the router finds the branch points.
 - **Bidirectional edges** (`dir: "both"`) and repeated connections between the same pair of blocks, for request/response bus pairs.
-- **Spec validator** (`validate_spec.py`, also run automatically by `render.py`) predicts the rendered geometry from the JSON: it rejects blocks that would overlap on the canvas and labels that would not fit inside their block, on top of the structural checks.
+- **Spec validator** (`validate_spec.py`, also run automatically by `render.py`) predicts the rendered geometry from the JSON: it rejects blocks that would overlap on the canvas, labels that would not fit inside their block, and labels that would run into the block's own domain bars, on top of the structural checks.
 - **Geometry validator** (`validate.py`) catches line-through-block crossings, exact arrow-route overlaps, parallel-arrow collisions, unnecessary route loops, floating endpoints, stub arrows (shaft shorter than arrowhead), tangential block entry/exit, wires that cross or double back over themselves, labels overlapping foreign blocks, arrows piercing other arrows' labels, multiple endpoints meeting at the same block port, missing edge labels, and clipped content. It also reports non-fatal warnings for wires that cross each other, wires passing within 6px of a block they do not connect to, and blocks nothing connects to.
 
 ## Files

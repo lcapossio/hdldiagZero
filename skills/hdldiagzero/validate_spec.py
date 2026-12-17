@@ -20,8 +20,19 @@ import re
 import sys
 from pathlib import Path
 
-from geometry import rects_overlap, text_width
-from gridmodel import block_label_layout, block_rect, grid_of
+from geometry import rects_overlap, text_box_width, text_rect_from_baseline
+from gridmodel import (
+    ACCENT_LABEL_GAP,
+    MAX_REGION_DEPTH,
+    accent_bar_rect,
+    accent_sides,
+    block_label_layout,
+    block_label_rows,
+    block_rect,
+    grid_of,
+    rect_gap,
+    region_depth,
+)
 
 VALID_KINDS = {
     "axi-mm", "axi-lite", "axi-stream", "tilelink", "cdc", "control", "generic",
@@ -166,8 +177,8 @@ def validate(spec):
                     f"(got {info['border']!r})"
                 )
 
-    # roles (optional). Functional colouring: a block with a `role` is filled
-    # by its role instead of its clock domain. In a single-clock design every
+    # roles (optional). Functional colouring: a block with a `role` takes its
+    # role's accent instead of its clock domain's. In a single-clock design every
     # block shares one domain colour, which carries no information at all.
     roles = spec.get("roles")
     if roles is not None and not isinstance(roles, dict):
@@ -434,8 +445,8 @@ def validate(spec):
                 )
             if domain_b is not None:
                 errors.append(
-                    f"{prefix}: 'role' and 'domain_b' both set the fill; a CDC "
-                    f"block keeps its split clock colours, so drop one"
+                    f"{prefix}: 'role' and 'domain_b' both set the accent; a CDC "
+                    f"block keeps one bar per clock, so drop one"
                 )
 
         if cdc_side is not None:
@@ -710,8 +721,30 @@ def validate(spec):
     # errors first; geometry follows once they are fixed.
     if not errors:
         errors += _check_block_geometry(spec)
+        errors += _check_region_depth(spec)
 
     return errors
+
+
+def _check_region_depth(spec):
+    """Reject lanes and bands stacked deeper than MAX_REGION_DEPTH.
+
+    Each tint shifts the ground a header, wire label or group label sits on,
+    and a text crossing the edge of a stack has to read on both sides of it.
+    Three tints of the most extreme colour leave an ink 6.1:1 on both, four
+    as little as 4.53:1, five none that reaches 4.5:1 (see MAX_REGION_DEPTH)."""
+    infos = [info for section in ("lanes", "bands")
+             for info in (spec.get(section) or {}).values()]
+    depth = region_depth(grid_of(spec), infos)
+    if depth <= MAX_REGION_DEPTH:
+        return []
+    return [(
+        f"regions: {depth} lanes/bands overlap at one point; at most "
+        f"{MAX_REGION_DEPTH} may (a row region crosses every column region). "
+        f"Text crossing the edge of a deeper stack is not sure to reach 4.5:1 "
+        f"contrast on both sides. Merge bands that mark the same thing, or "
+        f"split their rows/cols so fewer cover one cell."
+    )]
 
 
 # Two blocks may not share a cell - but that check only ever compared (row,
@@ -725,7 +758,8 @@ LABEL_FIT_PAD = 12.0       # px of horizontal padding a label needs inside a blo
 
 
 def _check_block_geometry(spec):
-    """Reject specs whose blocks would overlap or whose labels would not fit."""
+    """Reject specs whose blocks would overlap or whose labels would not fit,
+    either inside the block or clear of its own domain bars."""
     errors = []
     blocks = spec.get("blocks")
     if not isinstance(blocks, list):
@@ -762,7 +796,7 @@ def _check_block_geometry(spec):
         x1, _, x2, _ = rects[b["id"]]
         avail = (x2 - x1) - LABEL_FIT_PAD
         for text, font, bold, mono in block_label_layout(b):
-            w = text_width(text, font, bold=bold, mono=mono)
+            w = text_box_width(text, font, bold=bold, mono=mono)
             if w > avail:
                 errors.append(
                     f"block '{b['id']}': label {text!r} needs {w:.0f}px but the "
@@ -770,6 +804,34 @@ def _check_block_geometry(spec):
                     f"shorten it, or widen the block (grid.cell_w, or this "
                     f"block's 'w')."
                 )
+
+    # A label that fits the block can still run into the bar marking its
+    # clock domain: a top/bottom CDC bar in a short block crosses the text,
+    # and a left/right bar sits where a label at the fit limit ends.
+    roles = spec.get("roles") if isinstance(spec.get("roles"), dict) else {}
+    for b in usable:
+        sides = accent_sides(b, roles)
+        if not sides:
+            continue
+        x, y, w, h = block_rect(g, b)
+        for text, font, bold, mono, cx, base in block_label_rows(b, x, y, w, h):
+            tw = text_box_width(text, font, bold=bold, mono=mono)
+            box = text_rect_from_baseline(cx, base, tw, font)
+            for side in sides:
+                bx, by, bw, bh = accent_bar_rect(x, y, w, h, side)
+                gap = rect_gap(box, (bx, by, bx + bw, by + bh))
+                if gap < ACCENT_LABEL_GAP:
+                    grow = ("taller (this block's 'h')" if side in ("top", "bottom")
+                            else "wider (grid.cell_w, or this block's 'w')")
+                    errors.append(
+                        f"block '{b['id']}': label {text!r} would run into the "
+                        f"domain bar on its {side} edge ({gap:.1f}px apart, "
+                        f"{ACCENT_LABEL_GAP:.0f}px needed). Make the block "
+                        f"{grow}, shorten the label"
+                        + (", or put the crossing on a left/right 'cdc_side'."
+                           if side in ("top", "bottom") else ".")
+                    )
+                    break
     return errors
 
 
@@ -867,9 +929,9 @@ def lint(spec):
             neighbor_domain = neighbor.get("domain")
             neighbor_domain_b = neighbor.get("domain_b")
             if isinstance(neighbor_domain_b, str):
-                # Compare with the clock color actually painted on the
-                # neighbor's face toward this block. An orthogonal split puts
-                # both colors along that face, so it supplies no clear vote.
+                # Compare with the clock bar actually drawn on the
+                # neighbor's face toward this block. Orthogonal bars sit on
+                # the two other faces, so that face supplies no clear vote.
                 facing_side = opposite[neighbor_side]
                 neighbor_b_side = neighbor.get("cdc_side", "right")
                 if facing_side == neighbor_b_side:
@@ -887,8 +949,8 @@ def lint(spec):
         if best_score and len(best_sides) == 1 and scores.get(actual_side, 0) < best_score:
             recommended = best_sides[0]
             warnings.append(
-                f'CDC_ORIENTATION: block "{bid}" splits {domain}|{domain_b} with '
-                f'domain_b on the {actual_side}, but connected neighbors fit the '
+                f'CDC_ORIENTATION: block "{bid}" crosses {domain} -> {domain_b} with '
+                f'the domain_b bar on the {actual_side}, but connected neighbors fit the '
                 f'{recommended} side better. Set \'cdc_side\' to "{recommended}".'
             )
 

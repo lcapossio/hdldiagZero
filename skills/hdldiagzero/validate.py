@@ -10,6 +10,7 @@ Checks:
   3. OVERLAP     - two arrow segments sharing the exact same route
   4. STUB        - arrows whose shaft is shorter than ~1.5x the arrowhead
   5. TEXT_BLOCK  - a block overlapping text that is not its own label
+                   (TEXT_LEGEND: the legend card over diagram text)
   6. TEXT_ARROW  - an arrow passing through text that is not its own edge label
   7. TEXT_TEXT   - significant overlap between two separate text labels
   8. PORT        - two arrows attaching to the same block within MIN_PORT_SEP px
@@ -63,8 +64,9 @@ from geometry import (
     rect_overlap_area,
     seg_rect_clip,
     segments_cross,
-    text_width,
+    text_box_width,
 )
+from gridmodel import ACCENT_LABEL_GAP
 
 MIN_SPACING = 15.0       # px - parallel arrows closer than this are unreadable
 MIN_OVERLAP = 8.0        # px - ignore only tiny endpoint/rounding coincidences
@@ -222,7 +224,12 @@ def text_bbox(elem):
     anchor = elem.get("text-anchor", "start")
     bold = (elem.get("font-weight", "") or "").strip() in {"600", "700", "800", "900", "bold"}
     mono = "monospace" in (elem.get("font-family", "") or "")
-    width = max(text_width(s, font, bold=bold, mono=mono), font * 0.6)
+    width = text_box_width(s, font, bold=bold, mono=mono)
+    # letter-spacing adds its amount after every glyph, so tracked text
+    # (region headers, group labels, the title) runs past the plain estimate.
+    m = re.search(r"-?\d*\.?\d+", elem.get("letter-spacing", "") or "")
+    if m:
+        width += float(m.group(0)) * len(s)
     height = font
     if anchor == "middle":
         x -= width / 2
@@ -951,9 +958,11 @@ def check_text_overlap(blocks, arrows, texts):
     by_id = {b.id: b for b in blocks}
     for tb in texts:
         owner_block = by_id.get(tb.owner) if tb.role == "block-label" else None
-        if owner_block is None and tb.role != "edge-label":
+        if owner_block is None and not tb.role:
             # Smallest block containing the text centroid, for SVGs whose text
-            # carries no explicit owner.
+            # carries no role at all. Text the renderer marked as anything but
+            # a block label belongs to no block: a region header or group
+            # label adopted this way was excused while a card hid it.
             for b in blocks:
                 if point_in_rect(tb.cx, tb.cy, b.rect) and (
                     owner_block is None or (b.w * b.h) < (owner_block.w * owner_block.h)
@@ -1252,6 +1261,102 @@ def check_isolated_blocks(blocks, arrows):
     return warnings
 
 
+# Text the renderer draws in the diagram itself, as opposed to the legend's
+# own rows (which carry no role) and the title.
+DIAGRAM_TEXT_ROLES = {"block-label", "edge-label", "region-header", "group-label",
+                      "note"}
+
+
+def parse_legend(path):
+    """The legend card rects the renderer marked data-role="legend"."""
+    cards = []
+    for elem in ET.parse(path).getroot().iter():
+        if localname(elem.tag) != "rect" or elem.get("data-role") != "legend":
+            continue
+        try:
+            x, y = float(elem.get("x", 0)), float(elem.get("y", 0))
+            w, h = float(elem.get("width", 0)), float(elem.get("height", 0))
+        except (TypeError, ValueError):
+            continue
+        cards.append((x, y, x + w, y + h))
+    return cards
+
+
+def check_text_legend(texts, cards):
+    """TEXT_LEGEND: diagram text the legend card is drawn over. The card is
+    opaque and comes after the drawing, so whatever it overlaps is hidden.
+    render.py widens the canvas past region headers, group labels and wire
+    labels, and validate_spec keeps block labels inside their blocks, so
+    this points at a block label that overflows (drawn with
+    --skip-spec-check) or an SVG edited after rendering."""
+    violations = []
+    for t in texts:
+        if t.role not in DIAGRAM_TEXT_ROLES:
+            continue
+        for card in cards:
+            if rects_overlap(t.rect, card):
+                violations.append(
+                    f"TEXT_LEGEND: the legend card covers the text '{t.text}' at "
+                    f"({t.cx:.0f},{t.cy:.0f}). render.py leaves room for region "
+                    f"headers, group labels and wire labels, and validate_spec.py "
+                    f"keeps block labels inside their blocks: shorten a block label "
+                    f"that overflows, or render the spec again if the SVG was "
+                    f"edited by hand."
+                )
+                break
+    return violations
+
+
+def parse_accents(path):
+    """Accent bars by owning block: {owner: [(side, (x1, y1, x2, y2))]}."""
+    accents = {}
+    for elem in ET.parse(path).getroot().iter():
+        if localname(elem.tag) != "rect" or elem.get("data-role") != "accent":
+            continue
+        try:
+            x, y = float(elem.get("x", 0)), float(elem.get("y", 0))
+            w, h = float(elem.get("width", 0)), float(elem.get("height", 0))
+        except (TypeError, ValueError):
+            continue
+        accents.setdefault(elem.get("data-owner", ""), []).append(
+            (elem.get("data-side", "?"), (x, y, x + w, y + h)))
+    return accents
+
+
+# validate_spec keeps ACCENT_LABEL_GAP on unrounded geometry; the SVG writes
+# the bar to 0.1px and the text anchor to whole pixels, so allow 1px for that.
+ACCENT_TEXT_MIN_GAP = ACCENT_LABEL_GAP - 1.0
+
+
+def check_accent_text(texts, accents):
+    """A block's own label must not touch the bar marking its clock domain,
+    and every bar must have a real size (a zero or negative one is not drawn,
+    so the block silently loses its domain)."""
+    violations = []
+    for owner, bars in accents.items():
+        for side, (x1, y1, x2, y2) in bars:
+            if x2 - x1 <= 0 or y2 - y1 <= 0:
+                violations.append(
+                    f"ACCENT_SIZE: block '{owner}' has a {x2 - x1:.0f}x{y2 - y1:.0f} "
+                    f"accent bar on its {side} edge, which draws nothing."
+                )
+    for t in texts:
+        if t.role != "block-label" or t.owner not in accents:
+            continue
+        box = (t.x1, t.y1, t.x2, t.y2)
+        for side, bar in accents[t.owner]:
+            dx = max(box[0] - bar[2], bar[0] - box[2])
+            dy = max(box[1] - bar[3], bar[1] - box[3])
+            gap = max(dx, dy)
+            if gap < ACCENT_TEXT_MIN_GAP:
+                violations.append(
+                    f"ACCENT_TEXT: block '{t.owner}' label {t.text!r} is "
+                    f"{gap:.1f}px from its {side} domain bar (needs "
+                    f"{ACCENT_TEXT_MIN_GAP:.0f}px)."
+                )
+    return violations
+
+
 def check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h):
     """Flag any drawn primitive clipped by the canvas edge.
 
@@ -1315,6 +1420,8 @@ def main():
     violations += check_perpendicular_ports(blocks, arrows)
     violations += check_unnecessary_loops(blocks, arrows, texts)
     violations += check_canvas_bounds(blocks, arrows, texts, svg_w, svg_h)
+    violations += check_accent_text(texts, parse_accents(svg_path))
+    violations += check_text_legend(texts, parse_legend(svg_path))
 
     # Warnings describe output that is legal but probably not what was meant.
     # They never set the exit code: a non-planar topology cannot be drawn

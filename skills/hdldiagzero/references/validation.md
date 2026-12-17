@@ -45,6 +45,14 @@ before calling the renderer.
   the same `(row, col)`.
 - Every block label row must fit inside the block at the size it will be
   drawn. Split long text with `lines`, shorten it, or widen the block.
+- Every block label row must keep 2px from the block's own domain bars. A
+  left/right bar sits 2-6px inside the edge, so a label on a clocked block
+  needs the block 16px wider than the text, not the 12px the fit rule alone
+  asks: within 4px of that limit, shorten the label or widen the block. A
+  crossing with `cdc_side` `top` / `bottom` puts a bar above and below the
+  text: a short block needs more `h`, or a left/right `cdc_side`. A label is
+  measured at least 0.6em wide here and in `validate.py`, so the two agree on
+  a one-letter label in a narrow crossing block.
 - `label` and `sublabel` are strings if present. `lines`, when present, is a
   non-empty list of strings and becomes the complete rendered block text;
   `label` / `sublabel` are ignored.
@@ -56,7 +64,7 @@ before calling the renderer.
 - `side`, when present, is one of `left`, `right`, `top`, `bottom`. Use it on
   edge-placed external blocks so arrows connect to the inward-facing side.
 - An `external: true` block may set `domain` (it keeps its dashed off-chip
-  border while taking the domain's fill). It may not set `domain_b`.
+  edge and takes the domain's accent bar). It may not set `domain_b`.
 - A non-external block must set `domain` or `role` (or both), and each must
   be declared in `domains` / `roles`. `role` is not allowed on external
   blocks or together with `domain_b`.
@@ -73,6 +81,13 @@ before calling the renderer.
   must specify **exactly one** of `rows` or `cols`, using non-negative numbers
   in 0.25 steps; optional `color` / `border` values are `#RRGGBB`. `label`
   may be an empty string or null to suppress the band header.
+- At most 3 lanes and bands may overlap at any point, counting a row region
+  as crossing every column region (an upper bound: a region drawn past the
+  blocks is counted as crossing too). Each tint shifts the ground a header
+  or wire label sits on, and text crossing the edge of a stack has to read
+  on both sides of it. Three tints of the most extreme colour still leave
+  6.1:1; four can leave 4.53:1, so three keeps a margin; five white lanes on
+  the dark canvas leave 3.5:1. Merge bands that mark the same thing.
 - `legend`, if present, is a boolean or one of `"right"`, `"compact"`,
   `"none"`.
 
@@ -109,7 +124,8 @@ before calling the renderer.
 | `SPACING`    | Two parallel arrows < 15px apart (look like one line).      |
 | `OVERLAP`    | Two arrows share the exact same route segment.              |
 | `STUB`       | Arrow shaft shorter than ~1.5x the arrowhead.               |
-| `TEXT_BLOCK` | A block overlaps text that isn't its own label.             |
+| `TEXT_BLOCK` | A block overlaps text that isn't its own label (region headers and group labels belong to no block). |
+| `TEXT_LEGEND` | The legend card covers diagram text: a block or edge label, region header or group label. |
 | `TEXT_ARROW` | An arrow passes through text that isn't its own edge label. |
 | `TEXT_TEXT`  | Two separate text labels significantly overlap.             |
 | `PORT`       | Two arrow endpoints on the same block within 12px.          |
@@ -120,6 +136,8 @@ before calling the renderer.
 | `LOOP`       | A route detours even though a clear direct connection exists. |
 | `CANVAS_BOUNDS` | A block, label, or arrow extends past the canvas edge and is clipped. |
 | `SELF_CROSSING` | A wire crosses, touches or doubles back over its own path. |
+| `ACCENT_TEXT` | A block's label touches its own domain bar.               |
+| `ACCENT_SIZE` | A domain bar has no width or height, so it draws nothing.   |
 
 ## Fix recipes
 
@@ -154,6 +172,23 @@ The label is too long for its gutter. In order of cheapness:
 A block's `label` overflows its cell. Shorten the label, add a `sublabel`
 to split content vertically, or increase `cell_w` in `grid`.
 
+### TEXT_BLOCK on region headers and group labels
+A header is drawn 18px below the top edge of its lane, band or group, so a
+block reaches it when the region starts inside or just above that block:
+- a lane, band or group on a fractional row (`rows: [0.5]`, or a group whose
+  blocks sit at `row: 0.5` beside a block at `row: 0`): put the region and
+  its blocks on whole rows;
+- a column lane or band with `grid.margin` under 30: its header sits in the
+  top margin, so raise `margin` to 30 or more.
+
+### TEXT_LEGEND
+The renderer widens the canvas past region headers, group labels and wire
+labels, and `validate_spec.py` keeps block labels inside their blocks, so in
+a checked diagram the legend card covers none of them. A block label that
+overflows its block (rendered with `--skip-spec-check`) can reach under the
+card: shorten it, or add a `sublabel`. Otherwise the SVG was edited after
+rendering; render the spec again.
+
 ### PORT
 Too many edges share one side of a block. Either split the block into
 sub-blocks at different `(row, col)`s, or restructure topology so some
@@ -177,6 +212,10 @@ parameter name: `"width": "DATA_W"`.
 ### TEXT_ARROW
 The gutter is too crowded for the label to find clear space. Widen
 `gutter_x` / `gutter_y`, shorten the label, or move the blocks apart.
+
+Not yet checked: a wire through a region header or group label. Text with
+no owner of its own is excused next to the nearest wire, and the router does
+not yet route around headers, so look at headers that a wire runs across.
 
 ### STUB / SPACING
 Almost never with the renderer - it prices both. If they fire, it's a
@@ -232,6 +271,12 @@ block-to-block geometry should stay direct.
 With `route.points`, a waypoint turns the wire back across or along its
 own path: drop it. On a routed wire it is a router bug - report it with the
 spec; as a stopgap, move the blocks so the wire has a plainer path.
+
+### ACCENT_TEXT / ACCENT_SIZE
+`validate_spec.py` already keeps labels clear of the bars, so from a spec
+that passed it these mean the SVG was edited by hand, or the renderer and
+the spec validator disagree on the geometry - report it with the spec. Make
+the block taller or wider, or shorten the label.
 
 ### CANVAS_BOUNDS
 Something is drawn outside the canvas and gets clipped. The renderer already

@@ -88,8 +88,8 @@ from that domain entry. Do not guess and do not write placeholders like
 
 ### When to use `domain_b` (CDC block) vs a `cdc` edge
 
-A block becomes a CDC block (`domain` + `domain_b`, rendered with a split
-gradient) **only when CDC is its architectural purpose** - it exists in
+A block becomes a CDC block (`domain` + `domain_b`, rendered with an accent
+bar for each domain) **only when CDC is its architectural purpose** - it exists in
 the design specifically to bridge two clock domains. Examples:
 
 - Async FIFO instantiated as the boundary between two pipelines.
@@ -108,10 +108,10 @@ keep their primary domain:
 
 For those cases, keep the block on its primary `domain` and draw the
 crossing as an explicit `cdc` edge into / out of the block. The diagram
-stays honest: large boxes only get split fills when the CDC is structural.
+stays honest: large boxes only get two domain bars when the CDC is structural.
 
 **The two rules never both apply to the same crossing.** When the block
-carries the split fill, it *is* the crossing, so its edges revert to whatever
+carries both domain bars, it *is* the crossing, so its edges revert to whatever
 protocol they actually carry - an async stream FIFO drawn as a CDC block has
 `axi-stream` edges on both sides, not `cdc` edges. Use a `cdc` edge only for a
 crossing that no block on the diagram represents.

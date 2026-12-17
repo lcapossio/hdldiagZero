@@ -1,83 +1,97 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1984" height="726" viewBox="0 0 1984 726" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" style="background:#f8fafc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1984" height="726" viewBox="0 0 1984 726" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" style="background:#ffffff">
   <title>OpenTitan Earl Grey SoC sample</title>
   <defs>
-    <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1f2937"/></marker>
-    <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#374151"/></marker>
-    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#5C5C00"/></marker>
-    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#0D47A1"/></marker>
-    <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#00796B"/></marker>
-    <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#6A1B9A"/></marker>
-    <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#B45309"/></marker>
-    <marker id="ah-open" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.5,0.5 L0.5,5.5 L8,3 z" fill="#f8fafc" stroke="#1f2937" stroke-width="1"/></marker>
-    <linearGradient id="grad-otp_ctrl" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#AB47BC"/><stop offset="50%" stop-color="#EF5350"/></linearGradient>
-    <linearGradient id="grad-lc_ctrl" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#AB47BC"/><stop offset="50%" stop-color="#EF5350"/></linearGradient>
-    <linearGradient id="grad-alert_handler" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#EF5350"/><stop offset="50%" stop-color="#AB47BC"/></linearGradient>
-    <linearGradient id="grad-xbar_peri" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#FFA726"/><stop offset="50%" stop-color="#66BB6A"/></linearGradient>
+    <marker id="ah-solid" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
+    <marker id="ah-thin" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
+    <marker id="ah-stream" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M1,0.8 L7.4,3 L1,5.2" fill="none" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ah-axil" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0.6,0.8 L0.6,5.2 L7.6,3 z" fill="#ffffff" stroke="#1e293b" stroke-width="0.8" stroke-linejoin="round"/></marker>
+    <marker id="ah-tilelink" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1e293b"/></marker>
+    <marker id="ah-cdc" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
+    <marker id="ah-ctl" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#475569"/></marker>
   </defs>
-  <rect width="1984" height="726" fill="#f8fafc" id="_canvas_bg"/>
-  <text x="856.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#1f2937" letter-spacing="0.2">OpenTitan Earl Grey SoC sample</text>
-  <rect id="band_core_bus" x="10" y="36" width="1692" height="134" fill="#DBEAFE" fill-opacity="0.1" stroke="#2563EB" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
-  <text x="24" y="54" font-size="13" font-weight="700" fill="#2563EB">core + bus fabric</text>
-  <rect id="band_secure_services" x="10" y="214" width="1692" height="312" fill="#FEE2E2" fill-opacity="0.1" stroke="#B91C1C" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
-  <text x="24" y="232" font-size="13" font-weight="700" fill="#B91C1C">secure services</text>
-  <rect id="band_peripheral_aon" x="10" y="570" width="1692" height="134" fill="#FEF3C7" fill-opacity="0.1" stroke="#B45309" stroke-width="1" stroke-dasharray="6,4" rx="4" data-role="region"/>
-  <text x="24" y="588" font-size="13" font-weight="700" fill="#B45309">peripherals + AON</text>
-  <rect id="host" x="36" y="66" width="220" height="90" fill="#E0E0E0" stroke="#424242" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="host" x="146" y="108" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">Host / Debug</text>
-  <text data-role="block-label" data-owner="host" x="146" y="124" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">JTAG / UART</text>
-  <rect id="rv_dm" x="391" y="66" width="180" height="72" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="rv_dm" x="481" y="98" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">RV Debug</text>
-  <text data-role="block-label" data-owner="rv_dm" x="481" y="116" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">debug module</text>
-  <rect id="ibex" x="746" y="66" width="220" height="90" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="ibex" x="856" y="108" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">Ibex Core</text>
-  <text data-role="block-label" data-owner="ibex" x="856" y="124" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">secure MCU</text>
-  <rect id="xbar_main" x="1101" y="66" width="220" height="90" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="xbar_main" x="1211" y="101" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937">Main TL-UL</text>
-  <text data-role="block-label" data-owner="xbar_main" x="1211" y="116" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">Xbar</text>
-  <text data-role="block-label" data-owner="xbar_main" x="1211" y="131" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">system fabric</text>
-  <rect id="mem_ctrls" x="1456" y="66" width="190" height="72" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="92" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937">Memory Ctrls</text>
-  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="107" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">ROM / SRAM</text>
-  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="122" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">Flash</text>
-  <rect id="entropy" x="36" y="244" width="180" height="72" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="entropy" x="126" y="276" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">Entropy Src</text>
-  <text data-role="block-label" data-owner="entropy" x="126" y="294" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">noise + health</text>
-  <rect id="csrng_edn" x="302" y="244" width="180" height="72" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="csrng_edn" x="392" y="276" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">CSRNG / EDN</text>
-  <text data-role="block-label" data-owner="csrng_edn" x="392" y="294" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">randomness</text>
-  <rect id="keymgr" x="746" y="244" width="220" height="90" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="keymgr" x="856" y="286" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">Key Manager</text>
-  <text data-role="block-label" data-owner="keymgr" x="856" y="302" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">root keys</text>
-  <rect id="crypto" x="1101" y="244" width="180" height="72" fill="#EF5350" stroke="#B71C1C" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="crypto" x="1191" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937">Crypto IP</text>
-  <text data-role="block-label" data-owner="crypto" x="1191" y="285" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">AES / KMAC</text>
-  <text data-role="block-label" data-owner="crypto" x="1191" y="300" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">OTBN</text>
-  <rect id="otp_ctrl" x="1456" y="244" width="180" height="72" fill="url(#grad-otp_ctrl)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">OTP Ctrl</text>
-  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="285" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#ffffff">fuses</text>
-  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="300" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#ffffff">secrets</text>
-  <rect id="lc_ctrl" x="36" y="422" width="180" height="72" fill="url(#grad-lc_ctrl)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="lc_ctrl" x="126" y="454" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">Life Cycle</text>
-  <text data-role="block-label" data-owner="lc_ctrl" x="126" y="472" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#ffffff">device state</text>
-  <rect id="alert_handler" x="391" y="422" width="220" height="90" fill="url(#grad-alert_handler)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="alert_handler" x="501" y="464" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">Alert Handler</text>
-  <text data-role="block-label" data-owner="alert_handler" x="501" y="480" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#ffffff">fault response</text>
-  <rect id="xbar_peri" x="1101" y="422" width="220" height="90" fill="url(#grad-xbar_peri)" stroke="#1f2937" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="457" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937">Peripheral</text>
-  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="472" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">Xbar</text>
-  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="487" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">TL-UL fanout</text>
-  <rect id="peripherals" x="1456" y="422" width="190" height="72" fill="#FFA726" stroke="#E65100" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="peripherals" x="1551" y="448" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2937">I/O Peripherals</text>
-  <text data-role="block-label" data-owner="peripherals" x="1551" y="463" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">UART / SPI</text>
-  <text data-role="block-label" data-owner="peripherals" x="1551" y="478" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#1f2937">I2C / GPIO</text>
-  <rect id="aon_timer" x="746" y="600" width="180" height="72" fill="#AB47BC" stroke="#4A148C" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="aon_timer" x="836" y="626" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">AON Timers</text>
-  <text data-role="block-label" data-owner="aon_timer" x="836" y="641" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#ffffff">watchdog</text>
-  <text data-role="block-label" data-owner="aon_timer" x="836" y="656" text-anchor="middle" font-size="14" font-weight="400" opacity="0.85" fill="#ffffff">wake</text>
-  <rect id="rv_plic" x="1101" y="600" width="170" height="68" fill="#FFA726" stroke="#E65100" stroke-width="1.4" rx="8" data-role="block"/>
-  <text data-role="block-label" data-owner="rv_plic" x="1186" y="630" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2937">RV PLIC</text>
-  <text data-role="block-label" data-owner="rv_plic" x="1186" y="648" text-anchor="middle" font-size="17" font-weight="400" opacity="0.85" fill="#1f2937">interrupts</text>
+  <rect width="1984" height="726" fill="#ffffff" id="_canvas_bg"/>
+  <text x="856.0" y="24" text-anchor="middle" font-size="21" font-weight="600" fill="#0f172a" letter-spacing="0.2">OpenTitan Earl Grey SoC sample</text>
+  <rect id="band_core_bus" x="10" y="36" width="1692" height="134" fill="#DBEAFE" fill-opacity="0.1" stroke="#2563EB" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
+  <rect id="band_secure_services" x="10" y="214" width="1692" height="312" fill="#FEE2E2" fill-opacity="0.1" stroke="#B91C1C" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
+  <rect id="band_peripheral_aon" x="10" y="570" width="1692" height="134" fill="#FEF3C7" fill-opacity="0.1" stroke="#B45309" stroke-opacity="0.45" stroke-width="1" rx="10" data-role="region"/>
+  <text x="24" y="54" font-size="13" font-weight="600" letter-spacing="0.4" fill="#2563eb" data-role="region-header">core + bus fabric</text>
+  <text x="24" y="232" font-size="13" font-weight="600" letter-spacing="0.4" fill="#b91c1c" data-role="region-header">secure services</text>
+  <text x="24" y="588" font-size="13" font-weight="600" letter-spacing="0.4" fill="#b45309" data-role="region-header">peripherals + AON</text>
+  <rect id="host" x="36" y="66" width="220" height="90" fill="#ffffff" stroke="#475569" stroke-width="1.2" rx="8" stroke-dasharray="7,4" data-role="block"/>
+  <text data-role="block-label" data-owner="host" x="146" y="108" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Host / Debug</text>
+  <text data-role="block-label" data-owner="host" x="146" y="124" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">JTAG / UART</text>
+  <rect id="rv_dm" x="391" y="66" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="393" y="78" width="4" height="48" rx="2" fill="#0b77cf" data-role="accent" data-owner="rv_dm" data-side="left"/>
+  <text data-role="block-label" data-owner="rv_dm" x="481" y="98" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">RV Debug</text>
+  <text data-role="block-label" data-owner="rv_dm" x="481" y="116" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">debug module</text>
+  <rect id="ibex" x="746" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="748" y="78" width="4" height="66" rx="2" fill="#0b77cf" data-role="accent" data-owner="ibex" data-side="left"/>
+  <text data-role="block-label" data-owner="ibex" x="856" y="108" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Ibex Core</text>
+  <text data-role="block-label" data-owner="ibex" x="856" y="124" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">secure MCU</text>
+  <rect id="xbar_main" x="1101" y="66" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1103" y="78" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="xbar_main" data-side="left"/>
+  <text data-role="block-label" data-owner="xbar_main" x="1211" y="101" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Main TL-UL</text>
+  <text data-role="block-label" data-owner="xbar_main" x="1211" y="116" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">Xbar</text>
+  <text data-role="block-label" data-owner="xbar_main" x="1211" y="131" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">system fabric</text>
+  <rect id="mem_ctrls" x="1456" y="66" width="190" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1458" y="78" width="4" height="48" rx="2" fill="#3b843e" data-role="accent" data-owner="mem_ctrls" data-side="left"/>
+  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="92" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Memory Ctrls</text>
+  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="107" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">ROM / SRAM</text>
+  <text data-role="block-label" data-owner="mem_ctrls" x="1551" y="122" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">Flash</text>
+  <rect id="entropy" x="36" y="244" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="38" y="256" width="4" height="48" rx="2" fill="#ea1a16" data-role="accent" data-owner="entropy" data-side="left"/>
+  <text data-role="block-label" data-owner="entropy" x="126" y="276" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Entropy Src</text>
+  <text data-role="block-label" data-owner="entropy" x="126" y="294" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">noise + health</text>
+  <rect id="csrng_edn" x="302" y="244" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="304.2" y="256" width="4" height="48" rx="2" fill="#ea1a16" data-role="accent" data-owner="csrng_edn" data-side="left"/>
+  <text data-role="block-label" data-owner="csrng_edn" x="392" y="276" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">CSRNG / EDN</text>
+  <text data-role="block-label" data-owner="csrng_edn" x="392" y="294" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">randomness</text>
+  <rect id="keymgr" x="746" y="244" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="748" y="256" width="4" height="66" rx="2" fill="#ea1a16" data-role="accent" data-owner="keymgr" data-side="left"/>
+  <text data-role="block-label" data-owner="keymgr" x="856" y="286" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Key Manager</text>
+  <text data-role="block-label" data-owner="keymgr" x="856" y="302" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">root keys</text>
+  <rect id="crypto" x="1101" y="244" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1103" y="256" width="4" height="48" rx="2" fill="#ea1a16" data-role="accent" data-owner="crypto" data-side="left"/>
+  <text data-role="block-label" data-owner="crypto" x="1191" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Crypto IP</text>
+  <text data-role="block-label" data-owner="crypto" x="1191" y="285" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">AES / KMAC</text>
+  <text data-role="block-label" data-owner="crypto" x="1191" y="300" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">OTBN</text>
+  <rect id="otp_ctrl" x="1456" y="244" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1630" y="256" width="4" height="48" rx="2" fill="#ea1a16" data-role="accent" data-owner="otp_ctrl" data-side="right"/>
+  <rect x="1458" y="256" width="4" height="48" rx="2" fill="#ab47bc" data-role="accent" data-owner="otp_ctrl" data-side="left"/>
+  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">OTP Ctrl</text>
+  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="285" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">fuses</text>
+  <text data-role="block-label" data-owner="otp_ctrl" x="1546" y="300" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">secrets</text>
+  <rect id="lc_ctrl" x="36" y="422" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="210" y="434" width="4" height="48" rx="2" fill="#ea1a16" data-role="accent" data-owner="lc_ctrl" data-side="right"/>
+  <rect x="38" y="434" width="4" height="48" rx="2" fill="#ab47bc" data-role="accent" data-owner="lc_ctrl" data-side="left"/>
+  <text data-role="block-label" data-owner="lc_ctrl" x="126" y="454" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Life Cycle</text>
+  <text data-role="block-label" data-owner="lc_ctrl" x="126" y="472" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">device state</text>
+  <rect id="alert_handler" x="391" y="422" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="393" y="434" width="4" height="66" rx="2" fill="#ea1a16" data-role="accent" data-owner="alert_handler" data-side="left"/>
+  <rect x="605" y="434" width="4" height="66" rx="2" fill="#ab47bc" data-role="accent" data-owner="alert_handler" data-side="right"/>
+  <text data-role="block-label" data-owner="alert_handler" x="501" y="464" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Alert Handler</text>
+  <text data-role="block-label" data-owner="alert_handler" x="501" y="480" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">fault response</text>
+  <rect id="xbar_peri" x="1101" y="422" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1103" y="434" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="xbar_peri" data-side="left"/>
+  <rect x="1315" y="434" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="xbar_peri" data-side="right"/>
+  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="457" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Peripheral</text>
+  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="472" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">Xbar</text>
+  <text data-role="block-label" data-owner="xbar_peri" x="1211" y="487" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">TL-UL fanout</text>
+  <rect id="peripherals" x="1456" y="422" width="190" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1458" y="434" width="4" height="48" rx="2" fill="#aa6500" data-role="accent" data-owner="peripherals" data-side="left"/>
+  <text data-role="block-label" data-owner="peripherals" x="1551" y="448" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">I/O Peripherals</text>
+  <text data-role="block-label" data-owner="peripherals" x="1551" y="463" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">UART / SPI</text>
+  <text data-role="block-label" data-owner="peripherals" x="1551" y="478" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">I2C / GPIO</text>
+  <rect id="aon_timer" x="746" y="600" width="180" height="72" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="748" y="612" width="4" height="48" rx="2" fill="#ab47bc" data-role="accent" data-owner="aon_timer" data-side="left"/>
+  <text data-role="block-label" data-owner="aon_timer" x="836" y="626" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">AON Timers</text>
+  <text data-role="block-label" data-owner="aon_timer" x="836" y="641" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">watchdog</text>
+  <text data-role="block-label" data-owner="aon_timer" x="836" y="656" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">wake</text>
+  <rect id="rv_plic" x="1101" y="600" width="170" height="68" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
+  <rect x="1103" y="612" width="4" height="44" rx="2" fill="#aa6500" data-role="accent" data-owner="rv_plic" data-side="left"/>
+  <text data-role="block-label" data-owner="rv_plic" x="1186" y="630" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">RV PLIC</text>
+  <text data-role="block-label" data-owner="rv_plic" x="1186" y="648" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">interrupts</text>
   <mask id="edge-label-clearance" maskUnits="userSpaceOnUse">
     <rect width="1984" height="726" fill="#ffffff"/>
     <rect x="306.6" y="77.0" width="45.7" height="19.0" fill="#000000"/>
@@ -94,47 +108,52 @@
     <rect x="1004.2" y="609.0" width="30.7" height="19.0" fill="#000000"/>
     <rect x="1005.8" y="368.5" width="30.7" height="19.0" fill="#000000"/>
   </mask>
-  <path id="edge_host_to_rv_dm" d="M 256.0,111.0 L 268.0,111.0 L 268.0,102.0 L 391.0,102.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="host" data-to="rv_dm"/>
-  <path id="edge_rv_dm_to_ibex" d="M 571.0,102.0 L 583.0,102.0 L 583.0,111.0 L 746.0,111.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rv_dm" data-to="ibex"/>
-  <path id="edge_ibex_to_xbar_main" d="M 966.0,111.0 L 1101.0,111.0" stroke="#00796B" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ibex" data-to="xbar_main"/>
-  <path id="edge_xbar_main_to_mem_ctrls" d="M 1321.0,111.0 L 1333.0,111.0 L 1333.0,102.0 L 1456.0,102.0" stroke="#00796B" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="mem_ctrls"/>
-  <path id="edge_xbar_main_to_xbar_peri" d="M 1211.0,156.0 L 1211.0,168.0 L 1301.0,168.0 L 1301.0,410.0 L 1211.0,410.0 L 1211.0,422.0" stroke="#00796B" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="xbar_peri"/>
-  <path id="edge_entropy_to_csrng_edn" d="M 216.0,280.0 L 302.2,280.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="entropy" data-to="csrng_edn"/>
-  <path id="edge_csrng_edn_to_keymgr" d="M 482.2,280.0 L 494.2,280.0 L 494.2,289.0 L 746.0,289.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="csrng_edn" data-to="keymgr"/>
-  <path id="edge_lc_ctrl_to_alert_handler" d="M 216.0,458.0 L 228.0,458.0 L 228.0,467.0 L 391.0,467.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="lc_ctrl" data-to="alert_handler"/>
-  <path id="edge_alert_handler_to_otp_ctrl" d="M 611.0,467.0 L 623.0,467.0 L 623.0,356.0 L 1444.0,356.0 L 1444.0,280.0 L 1456.0,280.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="alert_handler" data-to="otp_ctrl"/>
-  <path id="edge_xbar_peri_to_peripherals" d="M 1321.0,467.0 L 1333.0,467.0 L 1333.0,446.0 L 1456.0,446.0" stroke="#00796B" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_peri" data-to="peripherals"/>
-  <path id="edge_peripherals_to_rv_plic" d="M 1456.0,470.0 L 1444.0,470.0 L 1444.0,634.0 L 1271.0,634.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="peripherals" data-to="rv_plic"/>
-  <path id="edge_aon_timer_to_rv_plic" d="M 926.0,636.0 L 938.0,636.0 L 938.0,634.0 L 1101.0,634.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="aon_timer" data-to="rv_plic"/>
-  <path id="edge_rv_plic_to_ibex" d="M 1186.0,600.0 L 1186.0,588.0 L 999.8,588.0 L 999.8,168.0 L 856.0,168.0 L 856.0,156.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rv_plic" data-to="ibex"/>
-  <text data-role="edge-label" data-owner="edge_host_to_rv_dm" x="329.5" y="91.8" text-anchor="middle" font-size="15" fill="#1f2937">debug</text>
-  <text data-role="edge-label" data-owner="edge_rv_dm_to_ibex" x="664.5" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">debug</text>
-  <text data-role="edge-label" data-owner="edge_ibex_to_xbar_main" x="1033.5" y="100.8" text-anchor="middle" font-size="15" fill="#1f2937">TL-UL</text>
-  <text data-role="edge-label" data-owner="edge_xbar_main_to_mem_ctrls" x="1394.5" y="91.8" text-anchor="middle" font-size="15" fill="#1f2937">TL-UL</text>
-  <text data-role="edge-label" data-owner="edge_xbar_main_to_xbar_peri" x="1329.8" y="294.2" text-anchor="middle" font-size="15" fill="#1f2937">TL-UL</text>
-  <text data-role="edge-label" data-owner="edge_entropy_to_csrng_edn" x="259.1" y="269.8" text-anchor="middle" font-size="15" fill="#1f2937">entropy</text>
-  <text data-role="edge-label" data-owner="edge_csrng_edn_to_keymgr" x="620.1" y="278.8" text-anchor="middle" font-size="15" fill="#1f2937">rand</text>
-  <text data-role="edge-label" data-owner="edge_lc_ctrl_to_alert_handler" x="309.5" y="456.8" text-anchor="middle" font-size="15" fill="#1f2937">state</text>
-  <text data-role="edge-label" data-owner="edge_alert_handler_to_otp_ctrl" x="1033.5" y="345.8" text-anchor="middle" font-size="15" fill="#1f2937">alerts</text>
-  <text data-role="edge-label" data-owner="edge_xbar_peri_to_peripherals" x="1394.5" y="435.8" text-anchor="middle" font-size="15" fill="#1f2937">TL-UL</text>
-  <text data-role="edge-label" data-owner="edge_peripherals_to_rv_plic" x="1357.5" y="623.8" text-anchor="middle" font-size="15" fill="#1f2937">IRQ</text>
-  <text data-role="edge-label" data-owner="edge_aon_timer_to_rv_plic" x="1019.5" y="623.8" text-anchor="middle" font-size="15" fill="#1f2937">IRQ</text>
-  <text data-role="edge-label" data-owner="edge_rv_plic_to_ibex" x="1021.1" y="383.2" text-anchor="middle" font-size="15" fill="#1f2937">IRQ</text>
+  <path id="edge_host_to_rv_dm" d="M 256.0,111.0 L 268.0,111.0 L 268.0,102.0 L 391.0,102.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="host" data-to="rv_dm"/>
+  <path id="edge_rv_dm_to_ibex" d="M 571.0,102.0 L 583.0,102.0 L 583.0,111.0 L 746.0,111.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rv_dm" data-to="ibex"/>
+  <path id="edge_ibex_to_xbar_main" d="M 966.0,111.0 L 1101.0,111.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ibex" data-to="xbar_main"/>
+  <path id="edge_xbar_main_to_mem_ctrls" d="M 1321.0,111.0 L 1333.0,111.0 L 1333.0,102.0 L 1456.0,102.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="mem_ctrls"/>
+  <path id="edge_xbar_main_to_xbar_peri" d="M 1211.0,156.0 L 1211.0,168.0 L 1301.0,168.0 L 1301.0,410.0 L 1211.0,410.0 L 1211.0,422.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="xbar_peri"/>
+  <path id="edge_entropy_to_csrng_edn" d="M 216.0,280.0 L 302.2,280.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="entropy" data-to="csrng_edn"/>
+  <path id="edge_csrng_edn_to_keymgr" d="M 482.2,280.0 L 494.2,280.0 L 494.2,289.0 L 746.0,289.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="csrng_edn" data-to="keymgr"/>
+  <path id="edge_lc_ctrl_to_alert_handler" d="M 216.0,458.0 L 228.0,458.0 L 228.0,467.0 L 391.0,467.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="lc_ctrl" data-to="alert_handler"/>
+  <path id="edge_alert_handler_to_otp_ctrl" d="M 611.0,467.0 L 623.0,467.0 L 623.0,356.0 L 1444.0,356.0 L 1444.0,280.0 L 1456.0,280.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="alert_handler" data-to="otp_ctrl"/>
+  <path id="edge_xbar_peri_to_peripherals" d="M 1321.0,467.0 L 1333.0,467.0 L 1333.0,446.0 L 1456.0,446.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_peri" data-to="peripherals"/>
+  <path id="edge_peripherals_to_rv_plic" d="M 1456.0,470.0 L 1444.0,470.0 L 1444.0,634.0 L 1271.0,634.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="peripherals" data-to="rv_plic"/>
+  <path id="edge_aon_timer_to_rv_plic" d="M 926.0,636.0 L 938.0,636.0 L 938.0,634.0 L 1101.0,634.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="aon_timer" data-to="rv_plic"/>
+  <path id="edge_rv_plic_to_ibex" d="M 1186.0,600.0 L 1186.0,588.0 L 999.8,588.0 L 999.8,168.0 L 856.0,168.0 L 856.0,156.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rv_plic" data-to="ibex"/>
+  <text data-role="edge-label" data-owner="edge_host_to_rv_dm" x="329.5" y="91.8" text-anchor="middle" font-size="15" fill="#334155">debug</text>
+  <text data-role="edge-label" data-owner="edge_rv_dm_to_ibex" x="664.5" y="100.8" text-anchor="middle" font-size="15" fill="#334155">debug</text>
+  <text data-role="edge-label" data-owner="edge_ibex_to_xbar_main" x="1033.5" y="100.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
+  <text data-role="edge-label" data-owner="edge_xbar_main_to_mem_ctrls" x="1394.5" y="91.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
+  <text data-role="edge-label" data-owner="edge_xbar_main_to_xbar_peri" x="1329.8" y="294.2" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
+  <text data-role="edge-label" data-owner="edge_entropy_to_csrng_edn" x="259.1" y="269.8" text-anchor="middle" font-size="15" fill="#334155">entropy</text>
+  <text data-role="edge-label" data-owner="edge_csrng_edn_to_keymgr" x="620.1" y="278.8" text-anchor="middle" font-size="15" fill="#334155">rand</text>
+  <text data-role="edge-label" data-owner="edge_lc_ctrl_to_alert_handler" x="309.5" y="456.8" text-anchor="middle" font-size="15" fill="#334155">state</text>
+  <text data-role="edge-label" data-owner="edge_alert_handler_to_otp_ctrl" x="1033.5" y="345.8" text-anchor="middle" font-size="15" fill="#334155">alerts</text>
+  <text data-role="edge-label" data-owner="edge_xbar_peri_to_peripherals" x="1394.5" y="435.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
+  <text data-role="edge-label" data-owner="edge_peripherals_to_rv_plic" x="1357.5" y="623.8" text-anchor="middle" font-size="15" fill="#334155">IRQ</text>
+  <text data-role="edge-label" data-owner="edge_aon_timer_to_rv_plic" x="1019.5" y="623.8" text-anchor="middle" font-size="15" fill="#334155">IRQ</text>
+  <text data-role="edge-label" data-owner="edge_rv_plic_to_ibex" x="1021.1" y="383.2" text-anchor="middle" font-size="15" fill="#334155">IRQ</text>
   <rect id="legend_card" x="1728" y="46" width="240" height="234" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" rx="6" data-role="legend"/>
-  <text x="1848" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4">Clock domains</text>
-  <rect x="1742" y="86" width="22" height="14" fill="#42A5F5" stroke="#0D47A1" stroke-width="1.2" rx="2"/>
-  <text x="1774" y="98" font-size="13" fill="#1f2937">core</text>
-  <rect x="1742" y="108" width="22" height="14" fill="#66BB6A" stroke="#1B5E20" stroke-width="1.2" rx="2"/>
-  <text x="1774" y="120" font-size="13" fill="#1f2937">bus</text>
-  <rect x="1742" y="130" width="22" height="14" fill="#EF5350" stroke="#B71C1C" stroke-width="1.2" rx="2"/>
-  <text x="1774" y="142" font-size="13" fill="#1f2937">secure</text>
-  <rect x="1742" y="152" width="22" height="14" fill="#FFA726" stroke="#E65100" stroke-width="1.2" rx="2"/>
-  <text x="1774" y="164" font-size="13" fill="#1f2937">peri</text>
-  <rect x="1742" y="174" width="22" height="14" fill="#AB47BC" stroke="#4A148C" stroke-width="1.2" rx="2"/>
-  <text x="1774" y="186" font-size="13" fill="#1f2937">aon</text>
-  <text x="1848" y="214" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2937" letter-spacing="0.4">Connection styles</text>
-  <path id="legend-arrow-generic" d="M 1742,233.0 L 1784,233.0" stroke="#374151" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)"/>
-  <text x="1794" y="238" font-size="13" fill="#1f2937">Generic / discrete</text>
-  <path id="legend-arrow-tilelink" d="M 1742,255.0 L 1784,255.0" stroke="#00796B" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)"/>
-  <text x="1794" y="260" font-size="13" fill="#1f2937">TileLink / TL-UL</text>
+  <text x="1848" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Clock domains</text>
+  <rect x="1742" y="86" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1744" y="89" width="4" height="8" rx="1" fill="#0b77cf" data-role="legend-accent" data-owner="core"/>
+  <text x="1774" y="98" font-size="13" fill="#0f172a">core</text>
+  <rect x="1742" y="108" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1744" y="111" width="4" height="8" rx="1" fill="#3b843e" data-role="legend-accent" data-owner="bus"/>
+  <text x="1774" y="120" font-size="13" fill="#0f172a">bus</text>
+  <rect x="1742" y="130" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1744" y="133" width="4" height="8" rx="1" fill="#ea1a16" data-role="legend-accent" data-owner="secure"/>
+  <text x="1774" y="142" font-size="13" fill="#0f172a">secure</text>
+  <rect x="1742" y="152" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1744" y="155" width="4" height="8" rx="1" fill="#aa6500" data-role="legend-accent" data-owner="peri"/>
+  <text x="1774" y="164" font-size="13" fill="#0f172a">peri</text>
+  <rect x="1742" y="174" width="22" height="14" fill="#ffffff" stroke="#7b8798" stroke-width="1" rx="3"/>
+  <rect x="1744" y="177" width="4" height="8" rx="1" fill="#ab47bc" data-role="legend-accent" data-owner="aon"/>
+  <text x="1774" y="186" font-size="13" fill="#0f172a">aon</text>
+  <text x="1848" y="214" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a" letter-spacing="0.4">Connection styles</text>
+  <path id="legend-arrow-generic" d="M 1742,233.0 L 1784,233.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)"/>
+  <text x="1794" y="238" font-size="13" fill="#0f172a">Generic / discrete</text>
+  <path id="legend-arrow-tilelink" d="M 1742,255.0 L 1784,255.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)"/>
+  <text x="1794" y="260" font-size="13" fill="#0f172a">TileLink / TL-UL</text>
 </svg>

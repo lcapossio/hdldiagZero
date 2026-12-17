@@ -21,6 +21,60 @@ def grid_of(spec):
     return g
 
 
+# Lanes and bands (regions) are tinted rects behind the blocks. Along the axis
+# they span (rows -> y, cols -> x) each reaches REGION_PAD_BEFORE past its
+# first cell, for its header, and REGION_PAD_AFTER past its last.
+REGION_PAD_BEFORE = 30
+REGION_PAD_AFTER = 14
+# At most this many tints may stack at one point. Every tint darkens or
+# lightens the canvas, and text crossing the edge of a stack must read on the
+# bare canvas and on the stack alike: three tints of the most extreme colour
+# still leave an ink that clears 4.5:1 on both (6.1:1 in dark, 8.8:1 in
+# light), four as little as 4.53:1, and five white lanes on the dark canvas
+# 3.5:1. Three keeps a margin over the hard limit of four.
+MAX_REGION_DEPTH = 3
+
+
+def region_span(g, info):
+    """("rows", y1, y2) or ("cols", x1, x2): where a region reaches along the
+    axis it spans, y measured from the top of the grid (the renderer adds the
+    title above). None when it names no rows or cols."""
+    for axis, cell, gutter in (("rows", "cell_h", "gutter_y"),
+                               ("cols", "cell_w", "gutter_x")):
+        cells = info.get(axis) or []
+        if cells:
+            pitch = g[cell] + g[gutter]
+            lo = g["margin"] + min(cells) * pitch - REGION_PAD_BEFORE
+            hi = g["margin"] + max(cells) * pitch + g[cell] + REGION_PAD_AFTER
+            return axis, lo, hi
+    return None
+
+
+def region_depth(g, infos):
+    """The most region tints stacked at any one point.
+
+    A row region spans the grid's width and a column region its height, so
+    within the grid every row region crosses every column region: the
+    deepest point is the deepest pile of row regions plus the deepest pile
+    of column regions. That is an upper bound: a region placed past the
+    blocks is counted as crossing even where the drawing ends first.
+    Regions that only touch edge to edge do not stack."""
+    spans = {"rows": [], "cols": []}
+    for info in infos:
+        span = region_span(g, info)
+        if span:
+            spans[span[0]].append(span[1:])
+    depth = 0
+    for intervals in spans.values():
+        ends = sorted([(lo, 1) for lo, _ in intervals] + [(hi, -1) for _, hi in intervals])
+        pile = most = 0
+        for _, step in ends:  # an end sorts before a start at the same place
+            pile += step
+            most = max(most, pile)
+        depth += most
+    return depth
+
+
 def block_rect(g, b):
     x = g["margin"] + b["col"] * (g["cell_w"] + g["gutter_x"])
     y = g["margin"] + b["row"] * (g["cell_h"] + g["gutter_y"])
@@ -48,12 +102,67 @@ def block_label_layout(b):
     return [(label, 18, True, mono)]
 
 
-def block_label_lines(b):
+def block_label_rows(b, x, y, w, h):
+    """Where each label row lands: (text, font, bold, mono, cx, baseline).
+
+    The renderer draws exactly these; validate_spec.py boxes them to keep the
+    text clear of the block's own accent bars."""
+    rows = block_label_layout(b)
+    cx = x + w / 2
     if b.get("lines"):
-        return [str(line) for line in b["lines"]]
-    label = b.get("label", b["id"])
-    sublabel = b.get("sublabel")
-    return [label, sublabel] if sublabel else [label]
+        step = 17 if len(rows) == 2 else 15
+        start = y + h / 2 - step * (len(rows) - 1) / 2 + 5
+        baselines = [start + i * step for i in range(len(rows))]
+    elif len(rows) == 2:
+        baselines = [y + h / 2 - 2, y + h / 2 + 14]
+    else:
+        baselines = [y + h / 2 + 5]
+    return [row + (cx, base) for row, base in zip(rows, baselines)]
+
+
+# A card's clock domain is a bar drawn inside one of its edges.
+ACCENT_BAR_W = 4        # px thick
+ACCENT_BAR_INSET = 2    # px from the card edge
+ACCENT_BAR_END = 12     # px kept clear of the rounded corners, at most
+ACCENT_LABEL_GAP = 2.0  # px a block's label keeps from its own bars
+
+
+def accent_sides(b, roles):
+    """The faces a block draws a bar on, in the order its colours come.
+
+    A role block or a single-domain block has one bar, down the left edge. A
+    crossing block has one per clock: `domain` on the face opposite
+    `cdc_side`, `domain_b` on `cdc_side`, so the bars say which face belongs
+    to which clock."""
+    if b.get("role") in roles or (b.get("domain") and not b.get("domain_b")):
+        return ["left"]
+    if b.get("domain_b"):
+        opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
+        side_b = b.get("cdc_side", "right")
+        side_b = side_b if side_b in opposite else "right"
+        return [opposite[side_b], side_b]
+    return []
+
+
+def accent_bar_rect(x, y, w, h, side):
+    """The (x, y, w, h) of a bar on `side` of a card.
+
+    The bar stops short of the corners by ACCENT_BAR_END, or by a quarter of
+    the edge on a small card, so it always keeps half the edge's length."""
+    if side in ("left", "right"):
+        end = min(ACCENT_BAR_END, h / 4)
+        bx = x + ACCENT_BAR_INSET if side == "left" else x + w - ACCENT_BAR_INSET - ACCENT_BAR_W
+        return bx, y + end, ACCENT_BAR_W, h - 2 * end
+    end = min(ACCENT_BAR_END, w / 4)
+    by = y + ACCENT_BAR_INSET if side == "top" else y + h - ACCENT_BAR_INSET - ACCENT_BAR_W
+    return x + end, by, w - 2 * end, ACCENT_BAR_W
+
+
+def rect_gap(r1, r2):
+    """Clearance between two (x1, y1, x2, y2) rects; negative when they overlap."""
+    dx = max(r1[0] - r2[2], r2[0] - r1[2])
+    dy = max(r1[1] - r2[3], r2[1] - r1[3])
+    return max(dx, dy)
 
 
 def _side_axis_key(g, block, side):

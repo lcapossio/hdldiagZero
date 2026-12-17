@@ -1,5 +1,120 @@
 # Changelog
 
+## 1.4.0
+
+### A quieter default look
+
+Colour now carries one meaning, the clock domain. It used to carry two:
+block fills meant the clock domain and wire hues meant the protocol, so a
+reader had two colour keys to decode and every block was drawn equally loud.
+
+- Blocks are neutral cards (white on white in light, slate on near-black in
+  dark) with a 4px accent bar inside one edge in the domain's colour. Block
+  text is always ink on the card, so the black/white text flip is gone.
+- A clock-crossing block (`domain_b`) draws a bar for each domain:
+  `domain_b` on its `cdc_side` face, `domain` on the face opposite. This
+  replaces the split gradient fill and keeps its meaning, which is still
+  what the `CDC_ORIENTATION` hint scores. Role blocks take the role's bar.
+  External blocks are cards with a dashed edge, plus the domain bar when
+  clocked.
+- Wires are neutral ink. Buses (`axi-mm`, `axi-stream`, `tilelink`,
+  `axi-lite`) are heavy and told apart by the head, since an explicit
+  `label` drops the protocol prefix: AXI-Lite has an open triangle and
+  AXI-Stream an open chevron. TileLink keeps AXI-MM's filled head, so a
+  TileLink edge without a `label` of its own is now labelled `TL 32b` (or
+  `TL` with no width) rather than `32b` (or nothing). A width that already
+  names its bus keeps no extra prefix: `64b AXI-Stream`, `32b TileLink`,
+  `I TL-UL`, `TL32b`, `x-TL` and `AXI-MM-64b` stay as written, while
+  `TLB miss`, `8TL` and, on an AXI-Stream edge, `AXI-SG 64b` name no bus and
+  get one. Sideband
+  wires are soft ink: `cdc` dashed, `control` dotted (it was dashed, and only
+  hue told it apart from `cdc`), `generic` thin. Wire labels are soft ink,
+  lightened or darkened where a lane or band tint under them needs it.
+  Stroke widths and marker sizes are unchanged, so the
+  validator's stub rule reads every diagram as before.
+- Lanes and bands keep their tint, with a solid hairline edge in place of the
+  dashed one. The header takes the domain accent, checked against the tint it
+  sits on. The legend uses a miniature card and bar as each domain's swatch.
+- WCAG AA in both themes: every text, domain bar, legend swatch and region
+  header clears 4.5:1, and wires and block edges 3:1. Region and legend-card
+  outlines are deliberately faint hairlines and are not held to 3:1. The old
+  light card edge was effectively invisible; the dark canvas moves from pure
+  black to #0b1120. A domain's accent takes its hue from `color` (or from
+  `border` when that is all it has) in both themes, so an `auto` diagram
+  keeps each domain's hue when the OS theme changes. Only the lightness moves,
+  just enough to reach 4.5:1 against the card, so any palette reads: Material
+  yellow (1.2:1 on white) and pale role tints come out as clear hues, not
+  grey. A domain given only a `border` tints its lane in that hue too. Every
+  lane and band is drawn before any header, so none covers another's header,
+  and each header, wire label and group label is held to 4.5:1 against every
+  blend of canvas and tints under it, stacked bands included: its ink is
+  moved toward black or white, whichever clears all of them at once in
+  fewer steps.
+- `validate_spec.py` rejects lanes and bands stacked more than 3 deep at any
+  point (a row region crosses every column region). Text crossing the edge
+  of a stack has to read on both sides of it. With 3 tints of the most
+  extreme colour the best ink still clears 6.1:1 in dark and 8.8:1 in
+  light; 4 can leave 4.53:1, so 3 keeps a margin; 5 white lanes on dark
+  leave 3.5:1. Under `--skip-spec-check` a deeper stack is drawn with the
+  best ink and a warning naming the text.
+- A row lane or band on the first row no longer covers the title and
+  subtitle when `grid.margin` is under 30px (its header overprinted the
+  subtitle): the title area grows to make room for the region's header
+  padding.
+- Region headers and group labels are marked in the SVG
+  (`data-role="region-header"` / `"group-label"`), and `validate.py` no
+  longer counts them as text of the block under them, so a header a card
+  hides is a `TEXT_BLOCK` violation instead of passing: a lane on a
+  fractional row, or a column region's header with `grid.margin` under 30px.
+- The canvas, and the legend card to its right, make room for region
+  headers and group labels. A long header on the last column used to run
+  under the card in every legend mode, and off the canvas with
+  `"legend": "none"`. A lane or band placed past the blocks fits inside the
+  canvas; most of it used to be cut off.
+- `validate.py` measures tracked text with its letter-spacing, so it checks
+  a header, group label or title to its last glyph. Overlaps it used to miss
+  at the tail are now reported, and a long title reaches `CANVAS_BOUNDS` a
+  few characters sooner (the renderer does not yet size the canvas for the
+  title). A new `TEXT_LEGEND` violation reports diagram text under the
+  legend card.
+- `tests.py` measures every rendered text pixel by pixel over the tints and
+  cards drawn under it, in both halves of an `auto` diagram, and fails a
+  text a card drawn later hides. Bars and swatches are read from rendered
+  output too.
+- Domain bars stay clear of labels: `validate_spec.py` rejects a label that
+  would come within 2px of its block's own bar (a short block with
+  `cdc_side` top/bottom is the usual case), and `validate.py` reports
+  `ACCENT_TEXT` for a label touching its bar and `ACCENT_SIZE` for a bar with
+  no size. On a small block the bar keeps half the edge's length instead of
+  going negative. A block with a left or right bar (any clocked block,
+  except a crossing with `cdc_side` top/bottom) now needs to be 16px wider
+  than its label instead of 12px: a label within 4px of the old limit is
+  rejected (none in the corpus below is). Both validators
+  measure a label at least 0.6em wide, so they agree on one-letter labels.
+- Colour maths reads `#RGB` as well as `#RRGGBB`. Under `--skip-spec-check`,
+  with a warning each: any other colour form (`red`) on a domain, role or
+  band is drawn and measured as neutral grey, rather than tinting a lane red
+  behind a grey bar; an empty colour takes the default; a `domains`,
+  `roles`, `bands` or `lanes` table that is not an object (a null `domains`
+  included) is treated as empty, and an entry in one that is not an object
+  is dropped. A null `roles`, `bands` or `lanes` table, which
+  `validate_spec.py` accepts as no table, is treated as empty without a
+  warning. Other
+  malformed input (groups, rows/cols values, blocks, edges) can still crash
+  the renderer; that is what the spec check is for.
+- `render.py` writes LF line endings on every OS, so a sample rendered on
+  Windows matches the tracked one, and carries its own copy of Python
+  3.12's HLS conversion, so Python 3.10 and 3.11 pick the same 8-bit
+  colours (their `colorsys` differs in the last bit, gh-106498).
+
+Layout and routing are untouched. On 2142 specs (the fuzz corpus included),
+rendered in both themes, block rectangles, wire paths and canvas sizes are
+byte-identical to 1.3.1, and so are text positions except on TileLink edges
+given only a width, whose label gains `TL`. Text style changes: lane, band
+and group headers go from weight 700 to 600 and lane and band headers gain
+letter-spacing 0.4; sublabels are no longer italic and detail lines no longer
+drawn at 0.85 opacity. Every tracked sample is re-rendered.
+
 ## 1.3.1
 
 ### Routing
