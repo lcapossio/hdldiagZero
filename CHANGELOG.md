@@ -8,21 +8,26 @@
   is the clock it carries, the clock it shares with the block at its other
   end. A wire from the AXI fabric used to enter an AXI-to-APB bridge on
   whichever face looked toward the fabric, which could be the APB face. A
-  `from_side` / `to_side` hint still wins, and a `cdc` edge or a wire to a
-  block that shares both clocks follows geometry as before. Diagrams
-  without a crossing block render exactly as before.
-- `CDC_ORIENTATION` scores `cdc_side` the way the renderer now routes: every
-  wire votes for the faces that point it at its neighbour and against the
-  face that sends it around the block. A diagonal neighbour counts on the
-  side the renderer picks (it used to be skipped), and a tie names every
-  equal side, where it used to say nothing.
-- New `CDC_WRAP` hint: no `cdc_side` keeps this wire off the far face, so
-  move a block. New `CDC_PORT_SIDE` hint: a side hint puts a wire on the
-  other clock's face.
-- The SoC and both OpenTitan samples are laid out so every wire meets its
-  clock's face directly: the SoC's APB bridge and DDR controller cross
+  `from_side` / `to_side` hint still wins, and a `cdc` edge, a wire to a
+  block that shares both clocks, a hand-drawn wire (`route.points`) and a
+  `direct` wire follow geometry as before. Diagrams without a crossing
+  block render exactly as before.
+- `CDC_ORIENTATION` scores `cdc_side` the way the renderer now routes. A
+  wire whose neighbour lies wholly beyond its clock's face goes straight in;
+  one whose neighbour lies wholly behind the block goes around it. The best
+  `cdc_side` sends the fewest wires around, then the most straight in.
+  Diagonal neighbours count (they used to be skipped), an off-chip partner
+  counts from its inward port, and a tie names every equal side, where it
+  used to say nothing.
+- New `CDC_WRAP` hint: a wire goes around the block and no `cdc_side` sends
+  fewer around, so move a block. New `CDC_PORT_SIDE` hint: a side hint puts
+  a wire on the other clock's face.
+- The SoC and both OpenTitan samples are re-laid out so no wire goes around
+  a crossing block: the SoC's APB bridge and DDR controller cross
   top-to-bottom under the interconnect, and the peripheral crossbars face
-  their bus on one side and their peripherals on the other.
+  their bus on one side and their peripherals on the other. In the
+  one-level OpenTitan sample the bus still comes down beside the crossbar
+  and turns into its bus face.
 
 ## 1.4.0
 

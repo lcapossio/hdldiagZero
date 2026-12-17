@@ -1525,6 +1525,10 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
         got = render.determine_sides(a, b, g, {"from": a["id"], "to": b["id"], **extra})
         if got != want:
             FAILURES.append(f"[cdc-face] {what}: sides {got}, expected {want}")
+    for route in ({"mode": "direct"}, {"points": [[900, 100], [900, 400]]}):
+        got = render.determine_sides(by["ic"], by["br"], g, {"route": route})
+        if got != ("left", "right"):
+            FAILURES.append(f"[cdc-face] a {route} wire keeps geometry, got {got}")
     flipped = dict(by["br"], cdc_side="left")
     got = render.determine_sides(by["ic"], flipped, g, {})
     if got[1] != "right":
@@ -1557,19 +1561,24 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
 
 
 def test_cdc_face_hints() -> None:
-    """validate_spec explains a wire that must go around its crossing block
-    (CDC_WRAP), names every better `cdc_side` on a tie, counts a diagonal
-    neighbour the way the renderer does, and flags a hint that puts a wire
-    on the other clock's face (CDC_PORT_SIDE)."""
+    """validate_spec scores `cdc_side` by the wires that go around the block,
+    then by those that head straight at their neighbour: it names the side
+    that avoids a wrap (CDC_ORIENTATION), every side on a tie, the wire no
+    side can save (CDC_WRAP), and a hint onto the other clock's face
+    (CDC_PORT_SIDE). Hand-drawn and direct wires are not scored."""
     validate_spec = _skill_module("validate_spec")
 
     def hints(spec):
         return [w for w in validate_spec.lint(spec) if w.startswith("CDC_")]
 
+    # Fabric above and to the right: an AXI bar on top takes it straight in.
     spec = _cdc_face_spec()
     got = hints(spec)
-    if len(got) != 1 or not got[0].startswith('CDC_WRAP: the axi wire to "ic"'):
-        FAILURES.append(f"[cdc-hint] diagonal fabric should give one CDC_WRAP, got {got}")
+    if len(got) != 1 or "Set 'cdc_side' to \"bottom\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] diagonal fabric should ask for bottom, got {got}")
+    spec["blocks"][1]["cdc_side"] = "bottom"
+    if hints(spec):
+        FAILURES.append(f"[cdc-hint] following the advice still warns: {hints(spec)}")
 
     # Fabric straight above, peripherals to the right, APB bar on the left:
     # the APB bar on the right or the AXI bar on top each serve one wire.
@@ -1579,6 +1588,36 @@ def test_cdc_face_hints() -> None:
     got = hints(tie)
     if len(got) != 1 or "Set 'cdc_side' to \"right\" or \"bottom\"" not in got[0]:
         FAILURES.append(f"[cdc-hint] tie should name both sides, got {got}")
+
+    # Avoiding a wrap beats one more straight wire: with the a bar on the
+    # right, two wires go straight but "l1" goes around; on the bottom none
+    # goes around.
+    fewer = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1, "cdc_side": "left"}] + [
+            {"id": n, "label": n, "domain": "a", "row": r, "col": c}
+            for n, r, c in (("r1", 1, 2), ("r2", 2, 3), ("l1", 1, 0))],
+        "edges": [{"from": "x", "to": n} for n in ("r1", "r2", "l1")],
+    }
+    got = hints(fewer)
+    if len(got) != 1 or "Set 'cdc_side' to \"top\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] a side with no wrap should win, got {got}")
+
+    # One clock's neighbours on all four sides: every face sends one around.
+    ring = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1}] + [
+            {"id": n, "label": n, "domain": "a", "row": r, "col": c}
+            for n, r, c in (("l", 1, 0), ("r", 1, 2), ("t", 0, 1), ("b", 2, 1))],
+        "edges": [{"from": "x", "to": n} for n in ("l", "r", "t", "b")],
+    }
+    got = hints(ring)
+    if len(got) != 1 or not got[0].startswith('CDC_WRAP: the a wire to "r" lands on '
+                                              'the left face of "x"') \
+            or 'sits to the right' not in got[0]:
+        FAILURES.append(f"[cdc-hint] a ring of one clock should give one CDC_WRAP, got {got}")
 
     hinted = _cdc_face_spec()
     hinted["blocks"][0].update(row=2, col=0)
@@ -1591,6 +1630,40 @@ def test_cdc_face_hints() -> None:
     good["blocks"][0].update(row=2, col=0)
     if hints(good):
         FAILURES.append(f"[cdc-hint] fabric on the axi side should not warn, got {hints(good)}")
+
+    for route in ({"mode": "direct"}, {"points": [[1000, 100], [1000, 500]]}):
+        drawn = _cdc_face_spec()
+        drawn["edges"][0]["route"] = route
+        if hints(drawn):
+            FAILURES.append(f"[cdc-hint] a {route} wire is not pinned, got {hints(drawn)}")
+
+    # Off-chip partner on the right canvas edge, sitting straight above: its
+    # port faces left, so the wire arrives from the left, not the right.
+    ext = {
+        "domains": {"axi": {"color": "#22C55E"}, "ddr": {"color": "#8B5CF6"}},
+        "blocks": [{"id": "c", "label": "Ctrl", "domain": "axi", "domain_b": "ddr",
+                    "row": 1, "col": 1},
+                   {"id": "pins", "label": "DDR4", "domain": "ddr", "external": True,
+                    "side": "right", "row": 0, "col": 1}],
+        "edges": [{"from": "c", "to": "pins"}],
+    }
+    got = hints(ext)
+    if len(got) != 1 or "Set 'cdc_side' to \"left\" or \"top\"" not in got[0]:
+        FAILURES.append(f"[cdc-hint] external partner above: expected left or top, got {got}")
+
+    # lint() never raises, even on a spec validate() would reject.
+    for broken in ({"grid": "x"}, {"blocks": [{"w": "big"}]},
+                   {"blocks": [{}, {"domain": ["axi"]}]}):
+        bad = _cdc_face_spec()
+        if "grid" in broken:
+            bad["grid"] = broken["grid"]
+        else:
+            for blk, extra in zip(bad["blocks"], broken["blocks"], strict=False):
+                blk.update(extra)
+        try:
+            validate_spec.lint(bad)
+        except Exception as exc:  # noqa: BLE001
+            FAILURES.append(f"[cdc-hint] lint raised {exc!r} on {broken}")
 
 
 def _hue_sat(color: str) -> tuple:

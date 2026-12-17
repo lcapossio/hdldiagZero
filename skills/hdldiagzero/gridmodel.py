@@ -157,11 +157,18 @@ def cdc_face(block, other, edge=None):
     bridge on its AXI face even when the fabric sits on the APB side.
 
     None when nothing ties the wire to one face: the block has one clock, the
-    edge is a `cdc` crossing, or the ends share no clock or both of them."""
-    if not block.get("domain_b") or (edge or {}).get("kind") == "cdc":
+    edge is a `cdc` crossing, the ends share no clock or both of them, or
+    the wire is drawn by hand (`route.points`) or as a single bend
+    (`route.mode: "direct"`), which cannot steer around a block to reach a
+    pinned face and is barred from side hints for that reason."""
+    edge = edge or {}
+    route = edge.get("route")
+    if isinstance(route, dict) and (route.get("points") or route.get("mode") == "direct"):
         return None
-    own = {block.get("domain"), block["domain_b"]} - {None}
-    shared = own & ({other.get("domain"), other.get("domain_b")} - {None})
+    if not isinstance(block.get("domain_b"), str) or edge.get("kind") == "cdc":
+        return None
+    own = {v for v in (block.get("domain"), block["domain_b"]) if isinstance(v, str)}
+    shared = own & {v for v in (other.get("domain"), other.get("domain_b")) if isinstance(v, str)}
     if len(shared) != 1:
         return None
     side_b = block.get("cdc_side", "right")
@@ -169,20 +176,40 @@ def cdc_face(block, other, edge=None):
     return side_b if shared.pop() == block["domain_b"] else OPPOSITE_SIDE[side_b]
 
 
-def facing_side(g, block, other):
-    """The face of `block` that looks toward `other`, as the renderer picks
-    it when nothing pins the wire: the larger centre-to-centre delta wins,
-    ties go sideways. An off-chip block on a canvas edge is reached on the
-    face toward that edge, since its own port faces inward."""
-    if other.get("external") and other.get("side") in OPPOSITE_SIDE:
-        return other["side"]
-    ax, ay, aw, ah = block_rect(g, block)
-    bx, by, bw, bh = block_rect(g, other)
-    dx = (bx + bw / 2) - (ax + aw / 2)
-    dy = (by + bh / 2) - (ay + ah / 2)
-    if abs(dx) >= abs(dy):
-        return "right" if dx > 0 else "left"
-    return "bottom" if dy > 0 else "top"
+def _target_box(g, other):
+    """Where a wire to `other` arrives: the block itself, or for an off-chip
+    block on a canvas edge the point just outside its inward-facing port."""
+    x, y, w, h = block_rect(g, other)
+    inward = OPPOSITE_SIDE.get(other.get("side")) if other.get("external") else None
+    point = {"right": (x + w + 1, y + h / 2), "left": (x - 1, y + h / 2),
+             "bottom": (x + w / 2, y + h + 1), "top": (x + w / 2, y - 1)}.get(inward)
+    return (*point, *point) if point else (x, y, x + w, y + h)
+
+
+def _beyond(g, block, other):
+    """The faces of `block` that `other` lies wholly beyond."""
+    x, y, w, h = block_rect(g, block)
+    ox1, oy1, ox2, oy2 = _target_box(g, other)
+    return {side for side, past in (("top", oy2 <= y), ("bottom", oy1 >= y + h),
+                                    ("left", ox2 <= x), ("right", ox1 >= x + w)) if past}
+
+
+def face_reach(g, block, other, face):
+    """How a wire leaving `face` of `block` meets `other`: 1 when `other`
+    lies wholly beyond that face, so the wire heads straight for it; -1 when
+    it lies wholly beyond the opposite face, so the wire has to go around the
+    block; 0 when it sits off to one side of the face."""
+    beyond = _beyond(g, block, other)
+    return 1 if face in beyond else -1 if OPPOSITE_SIDE[face] in beyond else 0
+
+
+def where_from(g, block, other):
+    """'above', 'below and to the right', ...: where `other` sits from `block`."""
+    beyond = _beyond(g, block, other)
+    parts = [word for side, word in (("top", "above"), ("bottom", "below"),
+                                     ("left", "to the left"), ("right", "to the right"))
+             if side in beyond]
+    return " and ".join(parts) or "beside it"
 
 
 def accent_bar_rect(x, y, w, h, side):

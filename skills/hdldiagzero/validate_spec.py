@@ -31,10 +31,11 @@ from gridmodel import (
     block_label_rows,
     block_rect,
     cdc_face,
-    facing_side,
+    face_reach,
     grid_of,
     rect_gap,
     region_depth,
+    where_from,
 )
 
 VALID_KINDS = {
@@ -889,32 +890,44 @@ def lint(spec):
     return warnings
 
 
+def _placed(block, g):
+    """True when `block` has the numbers block_rect needs."""
+    return (all(_is_number(block.get(k)) for k in ("row", "col"))
+            and all(_is_number(block[k]) for k in ("w", "h") if k in block)
+            and all(_is_number(g.get(k)) for k in ("margin", "cell_w", "cell_h",
+                                                    "gutter_x", "gutter_y")))
+
+
 def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
     """Hints for wires on a crossing block's clock faces.
 
     The renderer lands each wire of a crossing block on the face of the clock
-    it carries (`cdc_face`), and `cdc_side` decides which face that is. Every
-    wire votes for the orientations that put its face toward its neighbour
-    and against those that put it on the far side, where the wire has to go
-    around the block. CDC_ORIENTATION names a better `cdc_side`; when none is
-    better, CDC_WRAP names the wires that still go around, so the blocks
-    need moving instead. CDC_PORT_SIDE flags a `from_side` / `to_side` hint
-    that puts a wire on the other clock's face."""
+    it carries (`cdc_face`), and `cdc_side` decides which face that is. For
+    each `cdc_side`, a wire scores 1 when its neighbour lies wholly beyond
+    its face, -1 when the neighbour lies wholly behind the block, so the wire
+    has to go around it, and 0 otherwise (`face_reach`). The best `cdc_side`
+    sends the fewest wires around and, among those, the most straight at
+    their neighbour. CDC_ORIENTATION names a better `cdc_side` than the one
+    set; when none is better, CDC_WRAP names each wire that still goes
+    around, so a block has to move. CDC_PORT_SIDE
+    flags a `from_side` / `to_side` hint that puts a wire on the other
+    clock's face. Hand-drawn and `direct` wires are not pinned and not
+    scored."""
     warnings = []
+    if not isinstance(spec.get("grid", {}), dict):
+        return warnings
     g = grid_of(spec)
     for block in blocks:
         if not isinstance(block, dict):
             continue
         bid, domain, domain_b = block.get("id"), block.get("domain"), block.get("domain_b")
-        if not all(isinstance(v, str) for v in (bid, domain, domain_b)):
-            continue
-        if not (_is_number(block.get("row")) and _is_number(block.get("col"))):
+        if not all(isinstance(v, str) for v in (bid, domain, domain_b)) or not _placed(block, g):
             continue
         actual = block.get("cdc_side", "right")
         actual = actual if actual in OPPOSITE_SIDE else "right"
-        wires = []   # (other id, clock, face toward the other)
+        wires = []   # (other block, clock)
         for edge in edges:
-            if not isinstance(edge, dict) or edge.get("kind") == "cdc":
+            if not isinstance(edge, dict):
                 continue
             for end, far, hint_key in (("from", "to", "from_side"), ("to", "from", "to_side")):
                 other = blocks_by_id.get(edge.get(far))
@@ -934,21 +947,20 @@ def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
                             f'lands on the {face} face, the {clock} side.'
                         )
                     continue
-                if not (_is_number(other.get("row")) and _is_number(other.get("col"))):
-                    continue
-                wires.append((other["id"], clock, facing_side(g, block, other)))
+                if _placed(other, g):
+                    wires.append((other, clock))
         if not wires:
             continue
 
         def face_of(clock, side_b, domain_b=domain_b):
             return side_b if clock == domain_b else OPPOSITE_SIDE[side_b]
 
+        # Fewest wires around the block first, then most wires straight at
+        # their neighbour.
         scores = {}
         for side_b in ("right", "left", "bottom", "top"):
-            scores[side_b] = sum(
-                (face_of(clock, side_b) == toward) - (face_of(clock, side_b) == OPPOSITE_SIDE[toward])
-                for _, clock, toward in wires
-            )
+            reach = [face_reach(g, block, other, face_of(clock, side_b)) for other, clock in wires]
+            scores[side_b] = (-reach.count(-1), reach.count(1))
         best = max(scores.values())
         if scores[actual] < best:
             sides = [side for side, score in scores.items() if score == best]
@@ -960,14 +972,15 @@ def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
                 f'face of its own clock. Set \'cdc_side\' to {choice}.'
             )
             continue
-        for other_id, clock, toward in wires:
+        for other, clock in wires:
             face = face_of(clock, actual)
-            if face == OPPOSITE_SIDE[toward]:
+            if face_reach(g, block, other, face) < 0:
                 warnings.append(
-                    f'CDC_WRAP: the {clock} wire to "{other_id}" lands on the {face} '
-                    f'face of "{bid}", where its {clock} bar is, but "{other_id}" sits '
-                    f'on the {toward} side, so the wire goes around the block. Move '
-                    f'"{other_id}" toward the {face} side of "{bid}", or move "{bid}".'
+                    f'CDC_WRAP: the {clock} wire to "{other["id"]}" lands on the {face} '
+                    f'face of "{bid}", where its {clock} bar is, but "{other["id"]}" sits '
+                    f'{where_from(g, block, other)}, so the wire goes around the block, '
+                    f'and no cdc_side does better. Move "{other["id"]}" toward the '
+                    f'{face} side of "{bid}", or move "{bid}".'
                 )
     return warnings
 
