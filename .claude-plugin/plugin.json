@@ -2,7 +2,7 @@
   "name": "hdldiagzero",
   "displayName": "hdldiagZero",
   "description": "Generate clean SVG block diagrams of HDL/RTL/SoC designs. Marks each block's clock domain with a colour bar, distinguishes AXI-MM/Lite/Stream and TileLink, gives CDC blocks a bar per clock, omits clock/reset/JTAG/debug clutter, and validates output geometry.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": {
     "name": "Leonardo Capossio",
     "email": "hello@bard0.com",

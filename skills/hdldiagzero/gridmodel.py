@@ -144,6 +144,47 @@ def accent_sides(b, roles):
     return []
 
 
+OPPOSITE_SIDE = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
+
+
+def cdc_face(block, other, edge=None):
+    """The face of a crossing block that a wire to `other` must use, or None.
+
+    A crossing block (`domain_b` set) draws one clock bar on `cdc_side` and
+    the other on the face opposite, so each of those faces belongs to one
+    clock. A wire carries the clock the two ends share, and it lands on the
+    face of that clock: a wire from the AXI fabric enters an AXI-to-APB
+    bridge on its AXI face even when the fabric sits on the APB side.
+
+    None when nothing ties the wire to one face: the block has one clock, the
+    edge is a `cdc` crossing, or the ends share no clock or both of them."""
+    if not block.get("domain_b") or (edge or {}).get("kind") == "cdc":
+        return None
+    own = {block.get("domain"), block["domain_b"]} - {None}
+    shared = own & ({other.get("domain"), other.get("domain_b")} - {None})
+    if len(shared) != 1:
+        return None
+    side_b = block.get("cdc_side", "right")
+    side_b = side_b if side_b in OPPOSITE_SIDE else "right"
+    return side_b if shared.pop() == block["domain_b"] else OPPOSITE_SIDE[side_b]
+
+
+def facing_side(g, block, other):
+    """The face of `block` that looks toward `other`, as the renderer picks
+    it when nothing pins the wire: the larger centre-to-centre delta wins,
+    ties go sideways. An off-chip block on a canvas edge is reached on the
+    face toward that edge, since its own port faces inward."""
+    if other.get("external") and other.get("side") in OPPOSITE_SIDE:
+        return other["side"]
+    ax, ay, aw, ah = block_rect(g, block)
+    bx, by, bw, bh = block_rect(g, other)
+    dx = (bx + bw / 2) - (ax + aw / 2)
+    dy = (by + bh / 2) - (ay + ah / 2)
+    if abs(dx) >= abs(dy):
+        return "right" if dx > 0 else "left"
+    return "bottom" if dy > 0 else "top"
+
+
 def accent_bar_rect(x, y, w, h, side):
     """The (x, y, w, h) of a bar on `side` of a card.
 

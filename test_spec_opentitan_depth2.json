@@ -321,7 +321,7 @@
       "domain": "peri",
       "domain_b": "bus",
       "row": 3,
-      "col": 0,
+      "col": 1.5,
       "lines": [
         "Peripheral",
         "Xbar",
@@ -333,7 +333,7 @@
       "id": "uart_spi",
       "domain": "peri",
       "row": 3,
-      "col": 1,
+      "col": 0.75,
       "lines": [
         "UART / SPI",
         "serial I/O"
@@ -346,7 +346,7 @@
       "id": "i2c_gpio",
       "domain": "peri",
       "row": 3,
-      "col": 1.75,
+      "col": 0,
       "lines": [
         "I2C / GPIO",
         "pads / pins"

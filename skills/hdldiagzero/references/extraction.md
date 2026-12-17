@@ -122,6 +122,14 @@ APB bridge fed from an AXI fabric, `domain` is the AXI clock and `domain_b` is
 the APB clock. The choice matters because `cdc_side` names the face occupied
 by `domain_b`.
 
+Every wire lands on the face of the clock it carries, so place the blocks on
+each clock on that face's side. In the APB example, with `cdc_side` right
+(APB bar on the right), the AXI fabric sits to the left of the bridge and the APB peripherals to its right. If the fabric sits above the
+bridge, use `cdc_side` `bottom`: the AXI bar goes on top, toward the fabric,
+and the peripherals go below. `validate_spec.py` prints `CDC_ORIENTATION`
+when another `cdc_side` fits better and `CDC_WRAP` when no `cdc_side` keeps a
+wire off the far face.
+
 Common domain names you'll see:
 
 | Pattern                          | Typical meaning                          |

@@ -1489,6 +1489,110 @@ def test_validator_counts_letter_spacing() -> None:
                         f"plain, not {1.2 * len(label):.2f}")
 
 
+def _cdc_face_spec() -> dict:
+    """An AXI fabric up and to the right of an AXI-to-APB bridge whose AXI
+    face is its left one, and the APB peripherals on the bridge's right: the
+    layout the SoC sample had when its fabric wire landed on the APB face."""
+    return {
+        "domains": {"axi": {"color": "#22C55E"}, "apb": {"color": "#F59E0B"}},
+        "blocks": [
+            {"id": "ic", "label": "Fabric", "domain": "axi", "row": 0, "col": 3},
+            {"id": "br", "label": "Bridge", "domain": "axi", "domain_b": "apb",
+             "row": 2, "col": 1},
+            {"id": "per", "label": "Periph", "domain": "apb", "row": 2, "col": 2},
+        ],
+        "edges": [{"from": "ic", "to": "br", "kind": "axi-lite"},
+                  {"from": "br", "to": "per", "kind": "axi-lite"}],
+    }
+
+
+def test_cdc_wire_lands_on_its_clock_face() -> None:
+    """A wire on a crossing block lands on the face whose bar is the clock it
+    carries, wherever its other end sits; a side hint, a `cdc` edge and a
+    pair of blocks sharing both clocks are left alone."""
+    render = _skill_module("render")
+    gridmodel = _skill_module("gridmodel")
+    spec = _cdc_face_spec()
+    g = gridmodel.grid_of(spec)
+    by = {b["id"]: b for b in spec["blocks"]}
+    cases = [
+        ("fabric wire", by["ic"], by["br"], {}, ("left", "left")),
+        ("peripheral wire", by["br"], by["per"], {}, ("right", "left")),
+        ("to_side hint", by["ic"], by["br"], {"to_side": "top"}, ("left", "top")),
+        ("cdc edge", by["ic"], by["br"], {"kind": "cdc"}, ("left", "right")),
+    ]
+    for what, a, b, extra, want in cases:
+        got = render.determine_sides(a, b, g, {"from": a["id"], "to": b["id"], **extra})
+        if got != want:
+            FAILURES.append(f"[cdc-face] {what}: sides {got}, expected {want}")
+    flipped = dict(by["br"], cdc_side="left")
+    got = render.determine_sides(by["ic"], flipped, g, {})
+    if got[1] != "right":
+        FAILURES.append(f"[cdc-face] cdc_side left puts axi on the right, got {got}")
+    twin = dict(by["br"], id="twin", col=3)
+    got = render.determine_sides(by["br"], twin, g, {})
+    if got != ("right", "left"):
+        FAILURES.append(f"[cdc-face] blocks sharing both clocks follow geometry, got {got}")
+    # An off-chip partner keeps its inward face, the crossing block its clock face.
+    ddr = {"id": "ddr", "domain": "apb", "external": True, "side": "right",
+           "row": 2, "col": 4}
+    got = render.determine_sides(by["br"], ddr, g, {})
+    if got != ("right", "left"):
+        FAILURES.append(f"[cdc-face] external partner: sides {got}")
+    down = dict(by["br"], cdc_side="bottom")
+    got = render.determine_sides(down, ddr, g, {})
+    if got != ("bottom", "left"):
+        FAILURES.append(f"[cdc-face] external partner of a bottom face: sides {got}")
+
+    # End to end: the drawn wire ends on the bridge's left edge.
+    with _tmpdir() as tmp:
+        svg, _proc = _render_spec(Path(tmp), "cdc_face", spec, "cdc-face-render")
+        if svg is None:
+            return
+        x, y, _w, h = gridmodel.block_rect(g, by["br"])
+        end = _edge_paths(svg).get("edge_ic_to_br", [(None, None)])[-1]
+        if end[0] is None or abs(end[0] - x) > 1 or not y <= end[1] <= y + h:
+            FAILURES.append(f"[cdc-face] fabric wire ends at {end}, not on the "
+                            f"bridge's left edge x={x}")
+
+
+def test_cdc_face_hints() -> None:
+    """validate_spec explains a wire that must go around its crossing block
+    (CDC_WRAP), names every better `cdc_side` on a tie, counts a diagonal
+    neighbour the way the renderer does, and flags a hint that puts a wire
+    on the other clock's face (CDC_PORT_SIDE)."""
+    validate_spec = _skill_module("validate_spec")
+
+    def hints(spec):
+        return [w for w in validate_spec.lint(spec) if w.startswith("CDC_")]
+
+    spec = _cdc_face_spec()
+    got = hints(spec)
+    if len(got) != 1 or not got[0].startswith('CDC_WRAP: the axi wire to "ic"'):
+        FAILURES.append(f"[cdc-hint] diagonal fabric should give one CDC_WRAP, got {got}")
+
+    # Fabric straight above, peripherals to the right, APB bar on the left:
+    # the APB bar on the right or the AXI bar on top each serve one wire.
+    tie = _cdc_face_spec()
+    tie["blocks"][0].update(row=0, col=1)
+    tie["blocks"][1]["cdc_side"] = "left"
+    got = hints(tie)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\" or \"bottom\"" not in got[0]:
+        FAILURES.append(f"[cdc-hint] tie should name both sides, got {got}")
+
+    hinted = _cdc_face_spec()
+    hinted["blocks"][0].update(row=2, col=0)
+    hinted["edges"][0]["to_side"] = "right"
+    got = hints(hinted)
+    if len(got) != 1 or not got[0].startswith('CDC_PORT_SIDE: to_side "right"'):
+        FAILURES.append(f"[cdc-hint] hint onto the apb face should warn, got {got}")
+
+    good = _cdc_face_spec()
+    good["blocks"][0].update(row=2, col=0)
+    if hints(good):
+        FAILURES.append(f"[cdc-hint] fabric on the axi side should not warn, got {hints(good)}")
+
+
 def _hue_sat(color: str) -> tuple:
     h = color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
@@ -4900,6 +5004,8 @@ def main() -> int:
     test_legend_clears_region_text()
     test_region_past_blocks_fits()
     test_validator_counts_letter_spacing()
+    test_cdc_wire_lands_on_its_clock_face()
+    test_cdc_face_hints()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

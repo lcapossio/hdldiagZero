@@ -316,6 +316,23 @@ crypto block with nothing attached is claiming the design does not connect it.
 Connect it, or drop the block. Legitimately standalone blocks (a PLL, a pad
 ring) can keep the warning.
 
+### CDC_ORIENTATION / CDC_WRAP / CDC_PORT_SIDE (spec hints)
+`validate_spec.py` hints, not SVG checks. A wire on a crossing block
+(`domain_b`) lands on the face of the clock it carries: `domain_b` on
+`cdc_side`, `domain` on the face opposite. A wire whose neighbour sits on the
+far side has to go around the block to get there.
+
+- `CDC_ORIENTATION`: another `cdc_side` points more of the block's wires at
+  their neighbours. Set it to the side named; on a tie every equal side is
+  named.
+- `CDC_WRAP`: no `cdc_side` does better, but this wire still goes around the
+  block. Move the named neighbour to the side of its clock's face, or move the
+  crossing block. Two clocks on opposite faces cannot both face neighbours
+  that sit on the same side, so put a chain's input and output on opposite
+  sides of the crossing.
+- `CDC_PORT_SIDE`: a `from_side` / `to_side` hint puts a wire on the other
+  clock's face. Drop the hint.
+
 ### CHAIN_WRAP (spec hint)
 `validate_spec.py` hint, not an SVG check. A pipeline of at least four
 internal stages wraps onto another row and one link jumps back across the

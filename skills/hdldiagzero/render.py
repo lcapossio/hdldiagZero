@@ -53,6 +53,7 @@ from gridmodel import (
     accent_sides,
     block_label_rows,
     block_rect,
+    cdc_face,
     grid_of,
     region_span,
 )
@@ -272,8 +273,9 @@ def side_facing_canvas(block):
 def determine_sides(a, b, g=None, edge=None):
     """Pick which side the edge exits A and enters B.
 
-    Priority: the edge's own `from_side` / `to_side` hint, then an external
-    block's inward-facing side, then geometry - the dominant centre-to-centre
+    Priority: the edge's own `from_side` / `to_side` hint, then the clock
+    face of a crossing block (`cdc_face`), then an external block's
+    inward-facing side, then geometry - the dominant centre-to-centre
     delta wins, so a block two columns over but one row down leaves
     horizontally while one directly below leaves vertically. Comparing real
     centres (not just `col`) keeps `w`/`h` and quarter-step placement honest.
@@ -282,8 +284,8 @@ def determine_sides(a, b, g=None, edge=None):
     block, which perturbs every other wire attached to it. They name a face,
     not a coordinate: the router still finds the path."""
     e = edge or {}
-    hint_from = e.get("from_side")
-    hint_to = e.get("to_side")
+    hint_from = e.get("from_side") or cdc_face(a, b, e)
+    hint_to = e.get("to_side") or cdc_face(b, a, e)
     opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
     if hint_from and hint_to:
         return hint_from, hint_to

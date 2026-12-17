@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.5.0
+
+### Wires land on their own clock's face
+
+- A wire on a clock-crossing block (`domain_b`) lands on the face whose bar
+  is the clock it carries, the clock it shares with the block at its other
+  end. A wire from the AXI fabric used to enter an AXI-to-APB bridge on
+  whichever face looked toward the fabric, which could be the APB face. A
+  `from_side` / `to_side` hint still wins, and a `cdc` edge or a wire to a
+  block that shares both clocks follows geometry as before. Diagrams
+  without a crossing block render exactly as before.
+- `CDC_ORIENTATION` scores `cdc_side` the way the renderer now routes: every
+  wire votes for the faces that point it at its neighbour and against the
+  face that sends it around the block. A diagonal neighbour counts on the
+  side the renderer picks (it used to be skipped), and a tie names every
+  equal side, where it used to say nothing.
+- New `CDC_WRAP` hint: no `cdc_side` keeps this wire off the far face, so
+  move a block. New `CDC_PORT_SIDE` hint: a side hint puts a wire on the
+  other clock's face.
+- The SoC and both OpenTitan samples are laid out so every wire meets its
+  clock's face directly: the SoC's APB bridge and DDR controller cross
+  top-to-bottom under the interconnect, and the peripheral crossbars face
+  their bus on one side and their peripherals on the other.
+
 ## 1.4.0
 
 ### A quieter default look

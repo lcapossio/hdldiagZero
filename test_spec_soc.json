@@ -73,7 +73,7 @@
       "label": "DMA",
       "domain": "axi",
       "row": 1,
-      "col": 1,
+      "col": 4,
       "sublabel": "8 channels"
     },
     {
@@ -83,15 +83,16 @@
       "domain_b": "ddr",
       "row": 1,
       "col": 3,
-      "sublabel": "PHY + ctrl"
+      "sublabel": "PHY + ctrl",
+      "cdc_side": "bottom"
     },
     {
       "id": "ddr3",
       "label": "DDR4 SDRAM",
       "external": true,
       "domain": "ddr",
-      "row": 1,
-      "col": 4,
+      "row": 2,
+      "col": 3,
       "sublabel": "off-chip"
     },
     {
@@ -99,9 +100,10 @@
       "label": "APB bridge",
       "domain": "axi",
       "domain_b": "apb",
-      "row": 2,
-      "col": 1,
-      "sublabel": "axi -> apb"
+      "row": 1,
+      "col": 2,
+      "sublabel": "axi -> apb",
+      "cdc_side": "bottom"
     },
     {
       "id": "periph",

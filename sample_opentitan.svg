@@ -73,8 +73,8 @@
   <text data-role="block-label" data-owner="alert_handler" x="501" y="464" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Alert Handler</text>
   <text data-role="block-label" data-owner="alert_handler" x="501" y="480" text-anchor="middle" font-size="17" font-weight="400" fill="#334155">fault response</text>
   <rect id="xbar_peri" x="1101" y="422" width="220" height="90" fill="#ffffff" stroke="#7b8798" stroke-width="1.2" rx="8" data-role="block"/>
-  <rect x="1103" y="434" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="xbar_peri" data-side="left"/>
-  <rect x="1315" y="434" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="xbar_peri" data-side="right"/>
+  <rect x="1315" y="434" width="4" height="66" rx="2" fill="#aa6500" data-role="accent" data-owner="xbar_peri" data-side="right"/>
+  <rect x="1103" y="434" width="4" height="66" rx="2" fill="#3b843e" data-role="accent" data-owner="xbar_peri" data-side="left"/>
   <text data-role="block-label" data-owner="xbar_peri" x="1211" y="457" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Peripheral</text>
   <text data-role="block-label" data-owner="xbar_peri" x="1211" y="472" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">Xbar</text>
   <text data-role="block-label" data-owner="xbar_peri" x="1211" y="487" text-anchor="middle" font-size="14" font-weight="400" fill="#334155">TL-UL fanout</text>
@@ -98,7 +98,7 @@
     <rect x="641.6" y="86.0" width="45.7" height="19.0" fill="#000000"/>
     <rect x="1010.7" y="86.0" width="45.7" height="19.0" fill="#000000"/>
     <rect x="1371.7" y="77.0" width="45.7" height="19.0" fill="#000000"/>
-    <rect x="1307.0" y="279.5" width="45.7" height="19.0" fill="#000000"/>
+    <rect x="1015.6" y="308.0" width="45.7" height="19.0" fill="#000000"/>
     <rect x="232.1" y="255.0" width="54.0" height="19.0" fill="#000000"/>
     <rect x="603.1" y="264.0" width="34.0" height="19.0" fill="#000000"/>
     <rect x="291.2" y="442.0" width="36.5" height="19.0" fill="#000000"/>
@@ -112,7 +112,7 @@
   <path id="edge_rv_dm_to_ibex" d="M 571.0,102.0 L 583.0,102.0 L 583.0,111.0 L 746.0,111.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="rv_dm" data-to="ibex"/>
   <path id="edge_ibex_to_xbar_main" d="M 966.0,111.0 L 1101.0,111.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="ibex" data-to="xbar_main"/>
   <path id="edge_xbar_main_to_mem_ctrls" d="M 1321.0,111.0 L 1333.0,111.0 L 1333.0,102.0 L 1456.0,102.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="mem_ctrls"/>
-  <path id="edge_xbar_main_to_xbar_peri" d="M 1211.0,156.0 L 1211.0,168.0 L 1301.0,168.0 L 1301.0,410.0 L 1211.0,410.0 L 1211.0,422.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="xbar_peri"/>
+  <path id="edge_xbar_main_to_xbar_peri" d="M 1211.0,156.0 L 1211.0,168.0 L 1067.2,168.0 L 1067.2,467.0 L 1101.0,467.0" stroke="#1e293b" stroke-width="2.4" fill="none" marker-end="url(#ah-tilelink)" mask="url(#edge-label-clearance)" data-role="edge" data-from="xbar_main" data-to="xbar_peri"/>
   <path id="edge_entropy_to_csrng_edn" d="M 216.0,280.0 L 302.2,280.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="entropy" data-to="csrng_edn"/>
   <path id="edge_csrng_edn_to_keymgr" d="M 482.2,280.0 L 494.2,280.0 L 494.2,289.0 L 746.0,289.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="csrng_edn" data-to="keymgr"/>
   <path id="edge_lc_ctrl_to_alert_handler" d="M 216.0,458.0 L 228.0,458.0 L 228.0,467.0 L 391.0,467.0" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ah-thin)" mask="url(#edge-label-clearance)" data-role="edge" data-from="lc_ctrl" data-to="alert_handler"/>
@@ -125,7 +125,7 @@
   <text data-role="edge-label" data-owner="edge_rv_dm_to_ibex" x="664.5" y="100.8" text-anchor="middle" font-size="15" fill="#334155">debug</text>
   <text data-role="edge-label" data-owner="edge_ibex_to_xbar_main" x="1033.5" y="100.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
   <text data-role="edge-label" data-owner="edge_xbar_main_to_mem_ctrls" x="1394.5" y="91.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
-  <text data-role="edge-label" data-owner="edge_xbar_main_to_xbar_peri" x="1329.8" y="294.2" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
+  <text data-role="edge-label" data-owner="edge_xbar_main_to_xbar_peri" x="1038.4" y="322.8" text-anchor="middle" font-size="15" fill="#334155">TL-UL</text>
   <text data-role="edge-label" data-owner="edge_entropy_to_csrng_edn" x="259.1" y="269.8" text-anchor="middle" font-size="15" fill="#334155">entropy</text>
   <text data-role="edge-label" data-owner="edge_csrng_edn_to_keymgr" x="620.1" y="278.8" text-anchor="middle" font-size="15" fill="#334155">rand</text>
   <text data-role="edge-label" data-owner="edge_lc_ctrl_to_alert_handler" x="309.5" y="456.8" text-anchor="middle" font-size="15" fill="#334155">state</text>
