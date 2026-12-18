@@ -1561,15 +1561,17 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
 
         # A block abutting the b face walls it in: the router finds no path
         # there, so the wire takes its geometric side instead of being drawn
-        # straight through the block.
+        # straight through the block, and says so. The a wire from "m" still
+        # lands on its own face (left), not on its geometric one (top).
         walled = {
             "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"},
                         "c": {"color": "#3B82F6"}},
             "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
                         "row": 2, "col": 1, "w": 255},
                        {"id": "blk", "label": "B", "domain": "c", "row": 2, "col": 1.75},
-                       {"id": "n", "label": "N", "domain": "b", "row": 0, "col": 1.75}],
-            "edges": [{"from": "x", "to": "n"}],
+                       {"id": "n", "label": "N", "domain": "b", "row": 0, "col": 1.75},
+                       {"id": "m", "label": "M", "domain": "a", "row": 0, "col": 0.5}],
+            "edges": [{"from": "x", "to": "n"}, {"from": "m", "to": "x"}],
         }
         svg, proc = _render_spec(Path(tmp), "cdc_walled", walled, "cdc-walled-render")
         if svg is None:
@@ -1577,12 +1579,39 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
         if "no path at all" in proc.stderr:
             FAILURES.append(f"[cdc-face] walled clock face fell back to a straight "
                             f"line: {proc.stderr.strip()}")
+        if "no path from the clock face for x -> n" not in proc.stderr:
+            FAILURES.append(f"[cdc-face] giving up the clock face should warn, "
+                            f"stderr: {proc.stderr.strip()!r}")
         wg = gridmodel.grid_of(walled)
         x, y, w, _h = gridmodel.block_rect(wg, walled["blocks"][0])
         start = _edge_paths(svg).get("edge_x_to_n", [(None, None)])[0]
         if start[0] is None or not x + 1 < start[0] < x + w - 1:
             FAILURES.append(f"[cdc-face] walled wire should leave the top of x, "
                             f"starts at {start}")
+        end = _edge_paths(svg).get("edge_m_to_x", [(None, None)])[-1]
+        if end[0] is None or abs(end[0] - x) > 1:
+            FAILURES.append(f"[cdc-face] the a wire from m should keep x's left "
+                            f"face, ends at {end}")
+
+        # Here the far end is walled too (n1 abuts n2's top): giving up the
+        # clock face finds no path either, so the first routing is kept and
+        # the wire keeps its clock face.
+        stuck = {
+            "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+            "grid": {"gutter_x": 20, "gutter_y": 60},
+            "blocks": [{"id": "n0", "label": "N0", "row": 1, "col": 1, "domain": "a",
+                        "domain_b": "b", "cdc_side": "left"},
+                       {"id": "n1", "label": "N1", "row": 2, "col": 0, "h": 150, "domain": "a"},
+                       {"id": "n2", "label": "N2", "row": 3, "col": 0, "domain": "b"},
+                       {"id": "n3", "label": "N3", "row": 2, "col": 1, "domain": "b"}],
+            "edges": [{"from": "n0", "to": "n2"}, {"from": "n0", "to": "n3"},
+                      {"from": "n3", "to": "n1"}, {"from": "n1", "to": "n3", "net": "nn1"},
+                      {"from": "n0", "to": "n2", "net": "nn0"}],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_stuck", stuck, "cdc-stuck-render")
+        if svg is not None and "no path from the clock face" in proc.stderr:
+            FAILURES.append("[cdc-face] a second routing that is no better should "
+                            "be thrown away, but a wire gave up its clock face")
 
 
 def test_cdc_face_hints() -> None:
@@ -1643,6 +1672,14 @@ def test_cdc_face_hints() -> None:
                                               'the left face of "x"') \
             or 'sits to the right' not in got[0]:
         FAILURES.append(f"[cdc-hint] a ring of one clock should give one CDC_WRAP, got {got}")
+
+    # A hinted end is the author's call: not scored, and a hint across the
+    # face (not onto the other clock's face) draws no CDC_PORT_SIDE. Scored,
+    # the diagonal fabric would ask for "bottom".
+    across = _cdc_face_spec()
+    across["edges"][0]["to_side"] = "top"
+    if hints(across):
+        FAILURES.append(f"[cdc-hint] a wire with a side hint is not scored, got {hints(across)}")
 
     hinted = _cdc_face_spec()
     hinted["blocks"][0].update(row=2, col=0)
@@ -1721,6 +1758,37 @@ def test_cdc_face_hints() -> None:
     got = hints(corner)
     if len(got) != 1 or "Set 'cdc_side' to \"right\"." not in got[0]:
         FAILURES.append(f"[cdc-hint] a wire doubling back should rule out top, got {got}")
+    # Fewer doubling back outranks more straight in: "top" sends two wires
+    # straight in but doubles one back; "right" bends all three toward
+    # their partners.
+    order = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1, "cdc_side": "left"}] + [
+            {"id": n, "label": n, "domain": d, "row": r, "col": c}
+            for n, d, r, c in (("p", "a", 3, 0.5), ("q", "b", 0, 1.25),
+                               ("u", "a", 0.75, 0.25))],
+        "edges": [{"from": "x", "to": n} for n in ("p", "q", "u")],
+    }
+    got = hints(order)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] fewer doubling back should beat more straight, got {got}")
+    # A wire that only doubles back around a corner is no CDC_WRAP.
+    half = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1},
+                   {"id": "p", "label": "P", "domain": "b", "row": 3, "col": 0.75},
+                   {"id": "u", "label": "U", "domain": "a", "row": 2.5, "col": 0}],
+        "edges": [{"from": "x", "to": "p"}, {"from": "u", "to": "x"}],
+    }
+    if hints(half):
+        FAILURES.append(f"[cdc-hint] doubling back is not going around, got {hints(half)}")
+    # One CDC_WRAP per neighbour and face, however many wires join them.
+    twice = json.loads(json.dumps(ring))
+    twice["edges"] += [{"from": n, "to": "x"} for n in ("l", "r", "t", "b")]
+    if len(hints(twice)) != 1 or not hints(twice)[0].startswith("CDC_WRAP"):
+        FAILURES.append(f"[cdc-hint] two wires to one neighbour should warn once, got {hints(twice)}")
     # A partner centred above is level with both side faces.
     level = dict(fab, col=0.5)
     if gridmodel.face_reach(hg, br, level, "left") != 0:
@@ -1729,6 +1797,11 @@ def test_cdc_face_hints() -> None:
     near = dict(fab, col=0.25)
     if gridmodel.face_reach(hg, br, near, "right") != -0.5:
         FAILURES.append("[cdc-hint] a partner over the far half should score -0.5")
+    # Beside the bridge and riding high: toward the top face, away from the bottom.
+    high = dict(fab, row=1.75, col=2)
+    got = (gridmodel.face_reach(hg, br, high, "top"), gridmodel.face_reach(hg, br, high, "bottom"))
+    if got != (0.5, -0.5):
+        FAILURES.append(f"[cdc-hint] a partner level and high should score (0.5, -0.5), got {got}")
     # Touching counts as beyond: a block whose right edge is the next
     # column's left edge sends a wire straight into that column.
     wide = dict(br, col=0, row=0, w=hg["cell_w"] + hg["gutter_x"])

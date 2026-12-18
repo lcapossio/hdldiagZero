@@ -975,12 +975,16 @@ def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
             warnings.append(
                 f'CDC_ORIENTATION: block "{bid}" crosses {domain} -> {domain_b} with '
                 f'the domain_b bar on the {actual}, but its wires reach their neighbors '
-                f'more directly with it on the {sides[0]} side. Each wire lands on the '
+                f'more directly with it on the {" or ".join(sides)} side. Each wire lands on the '
                 f'face of its own clock. Set \'cdc_side\' to {choice}.'
             )
             continue
+        warned = set()
         for other, clock in wires:
             face = face_of(clock, actual)
+            if (other["id"], face) in warned:
+                continue
+            warned.add((other["id"], face))
             if face_reach(g, block, other, face) == -1:
                 warnings.append(
                     f'CDC_WRAP: the {clock} wire to "{other["id"]}" lands on the {face} '

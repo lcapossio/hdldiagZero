@@ -1218,11 +1218,12 @@ def build_svg(spec, theme_name, quiet=False):
         return (edge_nets, request_edge) + tuple(route_all_edges(lattice, requests, fixed_paths))
 
     edge_nets, request_edge, searched, junctions, cramped = search(routed)
-    # A wire held to its clock face can find that face walled in, by a block
-    # standing too close to it. Drawing it anyway would cut straight through
-    # that block, so such a wire gives up the clock face and takes the side
-    # it would have had without one: a correct drawing matters more than the
-    # colour rule. Its ports move, so every wire is routed again.
+    # A wire held to its clock face can find no path from it, usually because
+    # a block stands too close to that face. Drawn anyway, it would fall back
+    # to a straight route through blocks. Such a wire may give up the clock
+    # face for the side it would have had without one, but only when that
+    # leaves fewer wires without a path: its ports move, so every wire is
+    # routed again, and the second pass is kept only if it is better.
     walled = set()
     for idx, pts in zip(request_edge, searched):
         e = routed[idx][0]
@@ -1230,9 +1231,15 @@ def build_svg(spec, theme_name, quiet=False):
         if pts is None and determine_sides(a, b, g, e) != determine_sides(
                 a, b, g, e, clock_faces=False):
             walled.add(idx)
+    gave_up_face = []
     if walled:
-        routed = route_all(spec, blocks_by_id, g, unpinned=walled)
-        edge_nets, request_edge, searched, junctions, cramped = search(routed)
+        retry = route_all(spec, blocks_by_id, g, unpinned=walled)
+        second = search(retry)
+        if sum(p is None for p in second[2]) < sum(p is None for p in searched):
+            routed = retry
+            edge_nets, request_edge, searched, junctions, cramped = second
+            gave_up_face = [f"{routed[i][0]['from']} -> {routed[i][0]['to']}"
+                            for i in sorted(walled)]
     searched_by_edge = dict(zip(request_edge, searched))
     squeezed = [
         f"{routed[idx][0]['from']} -> {routed[idx][0]['to']}"
@@ -1308,6 +1315,15 @@ def build_svg(spec, theme_name, quiet=False):
             "of the port and does not read as leaving the block "
             "perpendicularly. Move the blocks apart, or line two facing "
             "blocks up so their ports meet straight on.",
+            file=sys.stderr,
+        )
+    if gave_up_face and not quiet:
+        print(
+            "warning: no path from the clock face for "
+            + ", ".join(gave_up_face)
+            + " - drawn on another face of the crossing block, so the wire "
+            "does not land on its own clock's bar. Move the blocks apart, "
+            "or move the block next to that face.",
             file=sys.stderr,
         )
     if unroutable and not quiet:

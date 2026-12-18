@@ -10,10 +10,14 @@
   whichever face looked toward the fabric, which could be the APB face. A
   `from_side` / `to_side` hint still wins, and a `cdc` edge, a wire to a
   block that shares both clocks, a hand-drawn wire (`route.points`) and a
-  `direct` wire follow geometry as before. So does a wire whose clock face
-  is walled in, by a block standing so close to it that the router finds
-  no path there: drawing it on that face would cut through the block.
-  Diagrams without a crossing block render exactly as before.
+  `direct` wire follow geometry as before. When the router finds no path
+  from a wire's clock face (a block stands too close to it), the wire is
+  tried on the face it would have had before, and that routing is kept
+  only if it leaves fewer wires without a path; the renderer then warns
+  that the wire is off its clock's face. A `net` from a crossing block
+  whose members carry different clocks now leaves from two faces, one
+  trunk per clock. Diagrams without a crossing block render exactly as
+  before.
 - `CDC_ORIENTATION` scores `cdc_side` the way the renderer now routes. A
   wire whose neighbour lies wholly beyond its clock's face goes straight in;
   one whose neighbour's middle lies past the opposite face goes around the

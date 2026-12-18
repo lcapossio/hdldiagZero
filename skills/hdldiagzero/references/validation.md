@@ -339,6 +339,10 @@ hint.
   the crossing.
 - `CDC_PORT_SIDE`: a `from_side` / `to_side` hint puts a wire on the other
   clock's face. Drop the hint.
+- render stderr `warning: no path from the clock face for ...`: the router
+  found no path from the wire's clock face, usually a block standing too
+  close to it, so the wire was drawn on the face it would have had without
+  the clock rule. Move the blocks apart.
 
 ### CHAIN_WRAP (spec hint)
 `validate_spec.py` hint, not an SVG check. A pipeline of at least four
