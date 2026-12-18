@@ -1225,7 +1225,9 @@ def build_svg(spec, theme_name, quiet=False):
     # every wire is routed again, and the new routing is kept only if fewer
     # wires are left without a path. A wire that gave up its face and still
     # found no path takes it back: routed once more without it, the routing
-    # is kept unless that leaves more wires without a path.
+    # is kept unless that leaves more wires without a path. When it does,
+    # the wire stays off its face with no path and both warnings name it;
+    # fewer wires without a path matters more.
     walled = set()
     for idx, pts in zip(request_edge, searched):
         e = routed[idx][0]
@@ -1244,7 +1246,7 @@ def build_svg(spec, theme_name, quiet=False):
         if lost(second) < sum(p is None for p in searched):
             unpinned = walled
             helped = {i for i, p in zip(second[1], second[2]) if i in walled and p is not None}
-            if helped != walled:
+            if helped and helped != walled:
                 narrow = route_all(spec, blocks_by_id, g, unpinned=helped)
                 third = search(narrow)
                 if lost(third) <= lost(second):

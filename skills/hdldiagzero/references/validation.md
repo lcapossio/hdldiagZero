@@ -345,7 +345,9 @@ hint.
   found no path from the wire's clock face, usually a block standing too
   close to it, but found one from the face it would have had without the
   clock rule, so it was drawn there. A wire with no path from either face
-  keeps its clock face (`no path at all`). Move the blocks apart.
+  takes its clock face back (`no path at all`), unless that would leave
+  another wire without a path; then both warnings name it. Move the
+  blocks apart.
 
 ### CHAIN_WRAP (spec hint)
 `validate_spec.py` hint, not an SVG check. A pipeline of at least four

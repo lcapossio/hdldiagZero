@@ -1659,6 +1659,44 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
                 FAILURES.append(f"[cdc-face] a walled net should stay one tree on x's "
                                 f"top face, nets {nets}, {dots} junctions")
 
+        # Taking a face back can cost another wire its path. Then the wider
+        # re-route stands: in "p3" n2 -> n0 stays off its face without a
+        # path, but only it, where taking its face back strands n1 -> n0 too.
+        # In "p5" the narrower re-route would strand n3 -> n0 as well.
+        p3 = {
+            "domains": walled["domains"], "grid": {"gutter_x": 20, "gutter_y": 40},
+            "blocks": [{"id": "n0", "label": "N0", "row": 1, "col": 2, "h": 130, "w": 300,
+                        "domain": "a", "domain_b": "b", "cdc_side": "top"},
+                       {"id": "n1", "label": "N1", "row": 0, "col": 0.5, "domain": "a", "h": 70},
+                       {"id": "n2", "label": "N2", "row": 2, "col": 2.5, "domain": "b"}],
+            "edges": [{"from": "n2", "to": "n0"}, {"from": "n1", "to": "n0"},
+                      {"from": "n2", "to": "n1", "net": "nnn2"},
+                      {"from": "n1", "to": "n2", "net": "nnn1"}, {"from": "n1", "to": "n0"}],
+        }
+        p5 = {
+            "domains": walled["domains"], "grid": {"gutter_x": 30, "gutter_y": 40},
+            "blocks": [{"id": "n0", "label": "N0", "row": 0, "col": 0.25, "h": 130,
+                        "domain": "b", "domain_b": "a", "cdc_side": "bottom"},
+                       {"id": "n1", "label": "N1", "row": 1.25, "col": 3, "h": 100,
+                        "domain": "a", "domain_b": "b", "cdc_side": "right"},
+                       {"id": "n2", "label": "N2", "row": 2.25, "col": 1, "h": 130,
+                        "domain": "a", "external": True, "side": "left"},
+                       {"id": "n3", "label": "N3", "row": 0, "col": 2, "domain": "a"},
+                       {"id": "n4", "label": "N4", "row": 3, "col": 0, "domain": "a"},
+                       {"id": "n5", "label": "N5", "row": 1, "col": 0, "domain": "b"}],
+            "edges": [{"from": f, "to": t, **({"net": "nnn4"} if (f, t, i) == ("n4", "n3", 7) else {})}
+                      for i, (f, t) in enumerate((
+                          ("n3", "n0"), ("n4", "n0"), ("n5", "n0"), ("n4", "n1"), ("n1", "n3"),
+                          ("n5", "n1"), ("n5", "n4"), ("n4", "n3"), ("n3", "n5"), ("n4", "n3"),
+                          ("n4", "n5"), ("n0", "n2"), ("n0", "n3")))],
+        }
+        for name, spec_, want in (("p3", p3, "n2 -> n0"), ("p5", p5, "n4 -> n0, n5 -> n0")):
+            svg, proc = _render_spec(Path(tmp), f"cdc_{name}", spec_, f"cdc-{name}-render")
+            got = re.findall(r"no path at all for (.*?) - fell back", proc.stderr)
+            if svg is not None and got != [want]:
+                FAILURES.append(f"[cdc-face] {name}: wires without a path should be "
+                                f"[{want!r}], got {got}")
+
 
 def test_cdc_face_hints() -> None:
     """validate_spec scores `cdc_side` by the wires that go around the block,
