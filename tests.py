@@ -1609,9 +1609,55 @@ def test_cdc_wire_lands_on_its_clock_face() -> None:
                       {"from": "n0", "to": "n2", "net": "nn0"}],
         }
         svg, proc = _render_spec(Path(tmp), "cdc_stuck", stuck, "cdc-stuck-render")
-        if svg is not None and "no path from the clock face" in proc.stderr:
-            FAILURES.append("[cdc-face] a second routing that is no better should "
-                            "be thrown away, but a wire gave up its clock face")
+        sg = gridmodel.grid_of(stuck)
+        n0_left = gridmodel.block_rect(sg, stuck["blocks"][0])[0]
+        if svg is not None:
+            if "no path from the clock face" in proc.stderr:
+                FAILURES.append("[cdc-face] a second routing that is no better should "
+                                "be thrown away, but a wire gave up its clock face")
+            start = _edge_paths(svg).get("edge_n0_to_n2", [(None, None)])[0]
+            if start[0] is None or abs(start[0] - n0_left) > 1:
+                FAILURES.append(f"[cdc-face] the stuck wire should keep n0's left "
+                                f"face, starts at {start}")
+
+        # Both side by side: the walled x -> n gains a path off its face and
+        # keeps it, while the stuck n0 -> n2, no better off its face, takes
+        # its clock face back instead of being named in both warnings.
+        both = {
+            "domains": walled["domains"], "grid": stuck["grid"],
+            "blocks": stuck["blocks"] + [
+                dict(b, col=b["col"] + 2, w=240) if b["id"] == "x"
+                else dict(b, col=b["col"] + 2.25) if b["id"] in ("blk", "n")
+                else dict(b, col=b["col"] + 2) for b in walled["blocks"]],
+            "edges": stuck["edges"] + walled["edges"],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_both", both, "cdc-both-render")
+        if svg is not None:
+            gave = [ln for ln in proc.stderr.splitlines() if "no path from the clock face" in ln]
+            if len(gave) != 1 or "x -> n" not in gave[0] or "n0 -> n2" in gave[0]:
+                FAILURES.append(f"[cdc-face] only x -> n should give up its clock "
+                                f"face, stderr: {proc.stderr.strip()!r}")
+            start = _edge_paths(svg).get("edge_n0_to_n2", [(None, None)])[0]
+            if start[0] is None or abs(start[0] - n0_left) > 1:
+                FAILURES.append(f"[cdc-face] beside a re-routed wire, the stuck one "
+                                f"should keep n0's left face, starts at {start}")
+
+        # A walled net keeps its trunk: both members leave one face, from one
+        # port, with a junction dot where they part.
+        wnet = {
+            "domains": walled["domains"],
+            "blocks": walled["blocks"][:3] + [
+                {"id": "n2", "label": "N2", "domain": "b", "row": 0, "col": 0.25}],
+            "edges": [{"from": "x", "to": "n", "net": "nx", "width": 32},
+                      {"from": "x", "to": "n2", "net": "nx", "width": 16}],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_wnet", wnet, "cdc-wnet-render")
+        if svg is not None:
+            nets = re.findall(r'data-net="([^"]*)"', svg)
+            dots = svg.count('data-role="junction"')
+            if nets != ["x/nx/top", "x/nx/top"] or dots != 1:
+                FAILURES.append(f"[cdc-face] a walled net should stay one tree on x's "
+                                f"top face, nets {nets}, {dots} junctions")
 
 
 def test_cdc_face_hints() -> None:

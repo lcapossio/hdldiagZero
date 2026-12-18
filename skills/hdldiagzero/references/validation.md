@@ -325,14 +325,16 @@ opposite face has to go around the block. A neighbour partly level with the
 block counts by which half of the block its middle faces: the face's half
 bends the wire toward it, the far half doubles it back around a corner.
 Hand-drawn (`route.points`) and `direct` wires are not pinned to a face and
-not scored. The scores come from block positions only; in a crowded gap the
+not scored, and an end with a `from_side` / `to_side` hint is the author's
+call: it is not scored either, so after changing `cdc_side` check the hints
+(`CDC_PORT_SIDE`). The scores come from block positions only; in a crowded gap the
 router can still bend a wire further, so render and check after following a
 hint.
 
 - `CDC_ORIENTATION`: another `cdc_side` sends fewer of the block's wires
   around it, then fewer doubling back, then more straight in. Set it to the
   side named; on a tie every equal side is named.
-- `CDC_WRAP`: the `cdc_side` set is already the best, but this wire still
+- `CDC_WRAP`: the `cdc_side` set is already among the best, but this wire still
   goes around the block. Move the named neighbour toward its clock's face, or move the
   crossing block. Two clocks on opposite faces cannot both face neighbours
   on the same side, so put a chain's input and output on opposite sides of
@@ -341,8 +343,9 @@ hint.
   clock's face. Drop the hint.
 - render stderr `warning: no path from the clock face for ...`: the router
   found no path from the wire's clock face, usually a block standing too
-  close to it, so the wire was drawn on the face it would have had without
-  the clock rule. Move the blocks apart.
+  close to it, but found one from the face it would have had without the
+  clock rule, so it was drawn there. A wire with no path from either face
+  keeps its clock face (`no path at all`). Move the blocks apart.
 
 ### CHAIN_WRAP (spec hint)
 `validate_spec.py` hint, not an SVG check. A pipeline of at least four

@@ -12,9 +12,10 @@
   block that shares both clocks, a hand-drawn wire (`route.points`) and a
   `direct` wire follow geometry as before. When the router finds no path
   from a wire's clock face (a block stands too close to it), the wire is
-  tried on the face it would have had before, and that routing is kept
-  only if it leaves fewer wires without a path; the renderer then warns
-  that the wire is off its clock's face. A `net` from a crossing block
+  tried on the face it would have had before. It keeps that face only if
+  it finds a path there and fewer wires are left without one, and the
+  renderer then warns that the wire is off its clock's face; a wire with
+  no path from either face keeps its clock face. A `net` from a crossing block
   whose members carry different clocks now leaves from two faces, one
   trunk per clock. Diagrams without a crossing block render exactly as
   before.

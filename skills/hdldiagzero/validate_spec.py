@@ -917,7 +917,7 @@ def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
     better, CDC_WRAP names each wire that still goes around, so a block has
     to move. CDC_PORT_SIDE flags a `from_side` / `to_side` hint that puts a
     wire on the other clock's face. Hand-drawn and `direct` wires are not
-    pinned and not scored."""
+    pinned and not scored, and neither is an end with a side hint."""
     warnings = []
     if not isinstance(spec.get("grid", {}), dict):
         return warnings
