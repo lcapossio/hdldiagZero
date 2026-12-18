@@ -320,15 +320,20 @@ ring) can keep the warning.
 `validate_spec.py` hints, not SVG checks. A wire on a crossing block
 (`domain_b`) lands on the face of the clock it carries: `domain_b` on
 `cdc_side`, `domain` on the face opposite. A wire whose neighbour lies wholly
-beyond that face goes straight in; one whose neighbour lies wholly behind the
-block has to go around it. Hand-drawn (`route.points`) and `direct` wires
-are not pinned to a face and not scored.
+beyond that face goes straight in; one whose neighbour's middle lies past the
+opposite face has to go around the block. A neighbour partly level with the
+block counts by which half of the block its middle faces: the face's half
+bends the wire toward it, the far half doubles it back around a corner.
+Hand-drawn (`route.points`) and `direct` wires are not pinned to a face and
+not scored. The scores come from block positions only; in a crowded gap the
+router can still bend a wire further, so render and check after following a
+hint.
 
 - `CDC_ORIENTATION`: another `cdc_side` sends fewer of the block's wires
-  around it, or as few and more of them straight in. Set it to the side
-  named; on a tie every equal side is named.
-- `CDC_WRAP`: this wire goes around the block and no `cdc_side` sends fewer
-  around. Move the named neighbour toward its clock's face, or move the
+  around it, then fewer doubling back, then more straight in. Set it to the
+  side named; on a tie every equal side is named.
+- `CDC_WRAP`: the `cdc_side` set is already the best, but this wire still
+  goes around the block. Move the named neighbour toward its clock's face, or move the
   crossing block. Two clocks on opposite faces cannot both face neighbours
   on the same side, so put a chain's input and output on opposite sides of
   the crossing.

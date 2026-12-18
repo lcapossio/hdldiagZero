@@ -127,8 +127,10 @@ each clock on that face's side. In the APB example, with `cdc_side` right
 (APB bar on the right), the AXI fabric sits to the left of the bridge and the APB peripherals to its right. If the fabric sits above the
 bridge, use `cdc_side` `bottom`: the AXI bar goes on top, toward the fabric,
 and the peripherals go below. `validate_spec.py` prints `CDC_ORIENTATION`
-when another `cdc_side` sends fewer wires around the block, and `CDC_WRAP`
-when a wire goes around whatever the `cdc_side`, so a block has to move.
+when another `cdc_side` should send fewer wires around the block, and
+`CDC_WRAP` when even the best `cdc_side` sends a wire around, so a block
+has to move. Both are estimates from block positions, so render and run
+`validate.py` after following one.
 
 Common domain names you'll see:
 

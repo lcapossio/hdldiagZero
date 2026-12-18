@@ -10,12 +10,18 @@
   whichever face looked toward the fabric, which could be the APB face. A
   `from_side` / `to_side` hint still wins, and a `cdc` edge, a wire to a
   block that shares both clocks, a hand-drawn wire (`route.points`) and a
-  `direct` wire follow geometry as before. Diagrams without a crossing
-  block render exactly as before.
+  `direct` wire follow geometry as before. So does a wire whose clock face
+  is walled in, by a block standing so close to it that the router finds
+  no path there: drawing it on that face would cut through the block.
+  Diagrams without a crossing block render exactly as before.
 - `CDC_ORIENTATION` scores `cdc_side` the way the renderer now routes. A
   wire whose neighbour lies wholly beyond its clock's face goes straight in;
-  one whose neighbour lies wholly behind the block goes around it. The best
-  `cdc_side` sends the fewest wires around, then the most straight in.
+  one whose neighbour's middle lies past the opposite face goes around the
+  block. A neighbour partly level with the block counts half, by which half
+  of the block it faces. The best `cdc_side` sends the fewest wires around,
+  then doubles back the fewest, then sends the most straight in. It is an
+  estimate from block positions: in a crowded gap the router can still bend
+  a wire further.
   Diagonal neighbours count (they used to be skipped), an off-chip partner
   counts from its inward port, and a tie names every equal side, where it
   used to say nothing.
@@ -27,7 +33,9 @@
   top-to-bottom under the interconnect, and the peripheral crossbars face
   their bus on one side and their peripherals on the other. In the
   one-level OpenTitan sample the bus still comes down beside the crossbar
-  and turns into its bus face.
+  and turns into its bus face. In the lanes sample the ADC stream now
+  dog-legs into the left face of SDRAM_FIFO, its own clock's face, where it
+  used to drop straight into the top.
 
 ## 1.4.0
 

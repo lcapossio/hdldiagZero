@@ -137,14 +137,24 @@ def accent_sides(b, roles):
     if b.get("role") in roles or (b.get("domain") and not b.get("domain_b")):
         return ["left"]
     if b.get("domain_b"):
-        opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
-        side_b = b.get("cdc_side", "right")
-        side_b = side_b if side_b in opposite else "right"
-        return [opposite[side_b], side_b]
+        side_b = cdc_side_of(b)
+        return [OPPOSITE_SIDE[side_b], side_b]
     return []
 
 
 OPPOSITE_SIDE = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
+
+
+def side_name(value):
+    """`value` when it names a face, else None. A spec can carry anything in
+    a side field (a list, a number); a lookup keyed on it must not raise."""
+    return value if isinstance(value, str) and value in OPPOSITE_SIDE else None
+
+
+def cdc_side_of(block):
+    """The face a crossing block draws its `domain_b` bar on: `cdc_side`,
+    or right when that is unset or not a face."""
+    return side_name(block.get("cdc_side")) or "right"
 
 
 def cdc_face(block, other, edge=None):
@@ -171,8 +181,7 @@ def cdc_face(block, other, edge=None):
     shared = own & {v for v in (other.get("domain"), other.get("domain_b")) if isinstance(v, str)}
     if len(shared) != 1:
         return None
-    side_b = block.get("cdc_side", "right")
-    side_b = side_b if side_b in OPPOSITE_SIDE else "right"
+    side_b = cdc_side_of(block)
     return side_b if shared.pop() == block["domain_b"] else OPPOSITE_SIDE[side_b]
 
 
@@ -180,7 +189,7 @@ def _target_box(g, other):
     """Where a wire to `other` arrives: the block itself, or for an off-chip
     block on a canvas edge the point just outside its inward-facing port."""
     x, y, w, h = block_rect(g, other)
-    inward = OPPOSITE_SIDE.get(other.get("side")) if other.get("external") else None
+    inward = OPPOSITE_SIDE.get(side_name(other.get("side"))) if other.get("external") else None
     point = {"right": (x + w + 1, y + h / 2), "left": (x - 1, y + h / 2),
              "bottom": (x + w / 2, y + h + 1), "top": (x + w / 2, y - 1)}.get(inward)
     return (*point, *point) if point else (x, y, x + w, y + h)
@@ -194,22 +203,48 @@ def _beyond(g, block, other):
                                     ("left", ox2 <= x), ("right", ox1 >= x + w)) if past}
 
 
+def _centre_past(g, block, other):
+    """The faces of `block` whose line the middle of `other` lies past."""
+    x, y, w, h = block_rect(g, block)
+    ox1, oy1, ox2, oy2 = _target_box(g, other)
+    cx, cy = (ox1 + ox2) / 2, (oy1 + oy2) / 2
+    return {side for side, past in (("top", cy <= y), ("bottom", cy >= y + h),
+                                    ("left", cx <= x), ("right", cx >= x + w)) if past}
+
+
 def face_reach(g, block, other, face):
-    """How a wire leaving `face` of `block` meets `other`: 1 when `other`
-    lies wholly beyond that face, so the wire heads straight for it; -1 when
-    it lies wholly beyond the opposite face, so the wire has to go around the
-    block; 0 when it sits off to one side of the face."""
-    beyond = _beyond(g, block, other)
-    return 1 if face in beyond else -1 if OPPOSITE_SIDE[face] in beyond else 0
+    """How a wire leaving `face` of `block` meets `other`.
+
+    1 when `other` lies wholly beyond that face, so the wire heads straight
+    for it. -1 when the middle of `other` lies past the opposite face, so
+    the wire has to travel back across the whole block, over, under or
+    beside it. Otherwise `other` sits off to one side of the face, partly
+    level with the block: 0.5 when its middle is on the face's half of the
+    block, so the wire bends toward it, -0.5 when it is on the far half, so
+    the wire doubles back around a corner, and 0 when it is centred."""
+    if face in _beyond(g, block, other):
+        return 1
+    if OPPOSITE_SIDE[face] in _centre_past(g, block, other):
+        return -1
+    x, y, w, h = block_rect(g, block)
+    ox1, oy1, ox2, oy2 = _target_box(g, other)
+    if face in ("left", "right"):
+        offset = (ox1 + ox2) / 2 - (x + w / 2)
+    else:
+        offset = (oy1 + oy2) / 2 - (y + h / 2)
+    if face in ("left", "top"):
+        offset = -offset
+    return 0.5 if offset > 0 else -0.5 if offset < 0 else 0
 
 
 def where_from(g, block, other):
-    """'above', 'below and to the right', ...: where `other` sits from `block`."""
-    beyond = _beyond(g, block, other)
+    """'above', 'below and to the right', ...: where the middle of `other`
+    (the port of an off-chip block) sits from `block`."""
+    past = _centre_past(g, block, other)
     parts = [word for side, word in (("top", "above"), ("bottom", "below"),
                                      ("left", "to the left"), ("right", "to the right"))
-             if side in beyond]
-    return " and ".join(parts) or "beside it"
+             if side in past]
+    return " and ".join(parts) or "level with it"
 
 
 def accent_bar_rect(x, y, w, h, side):
