@@ -53,6 +53,7 @@ from gridmodel import (
     accent_sides,
     block_label_rows,
     block_rect,
+    cdc_face,
     grid_of,
     region_span,
 )
@@ -269,11 +270,13 @@ def side_facing_canvas(block):
     return None
 
 
-def determine_sides(a, b, g=None, edge=None):
+def determine_sides(a, b, g=None, edge=None, clock_faces=True):
     """Pick which side the edge exits A and enters B.
 
-    Priority: the edge's own `from_side` / `to_side` hint, then an external
-    block's inward-facing side, then geometry - the dominant centre-to-centre
+    Priority: the edge's own `from_side` / `to_side` hint, then the clock
+    face of a crossing block (`cdc_face`, skipped when `clock_faces` is
+    false), then an external block's
+    inward-facing side, then geometry - the dominant centre-to-centre
     delta wins, so a block two columns over but one row down leaves
     horizontally while one directly below leaves vertically. Comparing real
     centres (not just `col`) keeps `w`/`h` and quarter-step placement honest.
@@ -282,8 +285,8 @@ def determine_sides(a, b, g=None, edge=None):
     block, which perturbs every other wire attached to it. They name a face,
     not a coordinate: the router still finds the path."""
     e = edge or {}
-    hint_from = e.get("from_side")
-    hint_to = e.get("to_side")
+    hint_from = e.get("from_side") or (cdc_face(a, b, e) if clock_faces else None)
+    hint_to = e.get("to_side") or (cdc_face(b, a, e) if clock_faces else None)
     opposite = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
     if hint_from and hint_to:
         return hint_from, hint_to
@@ -600,8 +603,11 @@ def net_attr_value(key):
     return "/".join(str(p).replace("\\", "\\\\").replace("/", "\\/") for p in key)
 
 
-def route_all(spec, blocks_by_id, g):
+def route_all(spec, blocks_by_id, g, unpinned=()):
     """Assign each edge a side and a port position on both of its blocks.
+
+    Edges whose index is in `unpinned` ignore the clock faces of a crossing
+    block and take their sides from hints, external blocks and geometry.
 
     Ports on one side are ordered by where the *other* block actually sits, so
     the wire leaving toward the topmost neighbour leaves from the topmost port.
@@ -628,7 +634,7 @@ def route_all(spec, blocks_by_id, g):
         e = spec["edges"][i]
         a = blocks_by_id[e["from"]]
         b = blocks_by_id[e["to"]]
-        fs, ts = determine_sides(a, b, g, e)
+        fs, ts = determine_sides(a, b, g, e, clock_faces=i not in unpinned)
         edge_sides[i] = (fs, ts)
         key = net_key(e, fs)
         if key is not None and key in net_port:
@@ -1183,32 +1189,72 @@ def build_svg(spec, theme_name, quiet=False):
         (0, 0, grid_w, grid_h - title_h),
     )
 
-    edge_nets = [net_key(e, fs) for e, _, _, fs, _ in routed]
-    requests = []
-    request_edge = []
-    fixed_paths = []
-    for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
-        route_cfg = e.get("route") or {}
-        if route_cfg.get("points"):
-            # Waypoints are final SVG coordinates; the search works pre-title.
-            fixed_paths.append(
-                [(float(p[0]), float(p[1]) - content_y0) for p in route_cfg["points"]]
-            )
-            continue
-        if route_cfg.get("mode") == "direct":
-            fixed_paths.append(manhattan(g, from_pt, to_pt, fs, ts))
-            continue
-        requests.append({
-            "from_pt": from_pt, "to_pt": to_pt,
-            "from_side": fs, "to_side": ts,
-            "from_rect": raw_rects[block_index[e["from"]]],
-            "to_rect": raw_rects[block_index[e["to"]]],
-            "from_idx": block_index[e["from"]],
-            "to_idx": block_index[e["to"]],
-            "net": edge_nets[idx],
-        })
-        request_edge.append(idx)
-    searched, junctions, cramped = route_all_edges(lattice, requests, fixed_paths)
+    def search(routed):
+        edge_nets = [net_key(e, fs) for e, _, _, fs, _ in routed]
+        requests = []
+        request_edge = []
+        fixed_paths = []
+        for idx, (e, from_pt, to_pt, fs, ts) in enumerate(routed):
+            route_cfg = e.get("route") or {}
+            if route_cfg.get("points"):
+                # Waypoints are final SVG coordinates; the search works pre-title.
+                fixed_paths.append(
+                    [(float(p[0]), float(p[1]) - content_y0) for p in route_cfg["points"]]
+                )
+                continue
+            if route_cfg.get("mode") == "direct":
+                fixed_paths.append(manhattan(g, from_pt, to_pt, fs, ts))
+                continue
+            requests.append({
+                "from_pt": from_pt, "to_pt": to_pt,
+                "from_side": fs, "to_side": ts,
+                "from_rect": raw_rects[block_index[e["from"]]],
+                "to_rect": raw_rects[block_index[e["to"]]],
+                "from_idx": block_index[e["from"]],
+                "to_idx": block_index[e["to"]],
+                "net": edge_nets[idx],
+            })
+            request_edge.append(idx)
+        return (edge_nets, request_edge) + tuple(route_all_edges(lattice, requests, fixed_paths))
+
+    edge_nets, request_edge, searched, junctions, cramped = search(routed)
+    # A wire held to its clock face can find no path from it, usually because
+    # a block stands too close to that face. Drawn anyway, it would fall back
+    # to a straight route through blocks. Such a wire may give up the clock
+    # face for the side it would have had without one. Its ports move, so
+    # every wire is routed again, and the new routing is kept only if fewer
+    # wires are left without a path. A wire that gave up its face and still
+    # found no path takes it back: routed once more without it, the routing
+    # is kept unless that leaves more wires without a path. When it does,
+    # the wire stays off its face with no path and both warnings name it;
+    # fewer wires without a path matters more.
+    walled = set()
+    for idx, pts in zip(request_edge, searched):
+        e = routed[idx][0]
+        a, b = blocks_by_id[e["from"]], blocks_by_id[e["to"]]
+        if pts is None and determine_sides(a, b, g, e) != determine_sides(
+                a, b, g, e, clock_faces=False):
+            walled.add(idx)
+
+    def lost(result):
+        return sum(p is None for p in result[2])
+
+    gave_up_face = []
+    if walled:
+        retry = route_all(spec, blocks_by_id, g, unpinned=walled)
+        second = search(retry)
+        if lost(second) < sum(p is None for p in searched):
+            unpinned = walled
+            helped = {i for i, p in zip(second[1], second[2]) if i in walled and p is not None}
+            if helped and helped != walled:
+                narrow = route_all(spec, blocks_by_id, g, unpinned=helped)
+                third = search(narrow)
+                if lost(third) <= lost(second):
+                    retry, second, unpinned = narrow, third, helped
+            routed = retry
+            edge_nets, request_edge, searched, junctions, cramped = second
+            gave_up_face = [f"{routed[i][0]['from']} -> {routed[i][0]['to']}"
+                            for i in sorted(unpinned)]
     searched_by_edge = dict(zip(request_edge, searched))
     squeezed = [
         f"{routed[idx][0]['from']} -> {routed[idx][0]['to']}"
@@ -1284,6 +1330,15 @@ def build_svg(spec, theme_name, quiet=False):
             "of the port and does not read as leaving the block "
             "perpendicularly. Move the blocks apart, or line two facing "
             "blocks up so their ports meet straight on.",
+            file=sys.stderr,
+        )
+    if gave_up_face and not quiet:
+        print(
+            "warning: no path from the clock face for "
+            + ", ".join(gave_up_face)
+            + " - drawn on another face of its crossing block, so the wire "
+            "does not land on its own clock's bar. Move the blocks apart, "
+            "or move the block next to that face.",
             file=sys.stderr,
         )
     if unroutable and not quiet:

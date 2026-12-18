@@ -210,7 +210,8 @@
         "Peripheral",
         "Xbar",
         "TL-UL fanout"
-      ]
+      ],
+      "cdc_side": "left"
     },
     {
       "id": "peripherals",

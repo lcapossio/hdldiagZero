@@ -1489,6 +1489,428 @@ def test_validator_counts_letter_spacing() -> None:
                         f"plain, not {1.2 * len(label):.2f}")
 
 
+def _cdc_face_spec() -> dict:
+    """An AXI fabric up and to the right of an AXI-to-APB bridge whose AXI
+    face is its left one, and the APB peripherals on the bridge's right: the
+    layout the SoC sample had when its fabric wire landed on the APB face."""
+    return {
+        "domains": {"axi": {"color": "#22C55E"}, "apb": {"color": "#F59E0B"}},
+        "blocks": [
+            {"id": "ic", "label": "Fabric", "domain": "axi", "row": 0, "col": 3},
+            {"id": "br", "label": "Bridge", "domain": "axi", "domain_b": "apb",
+             "row": 2, "col": 1},
+            {"id": "per", "label": "Periph", "domain": "apb", "row": 2, "col": 2},
+        ],
+        "edges": [{"from": "ic", "to": "br", "kind": "axi-lite"},
+                  {"from": "br", "to": "per", "kind": "axi-lite"}],
+    }
+
+
+def test_cdc_wire_lands_on_its_clock_face() -> None:
+    """A wire on a crossing block lands on the face whose bar is the clock it
+    carries, wherever its other end sits; a side hint, a `cdc` edge and a
+    pair of blocks sharing both clocks are left alone."""
+    render = _skill_module("render")
+    gridmodel = _skill_module("gridmodel")
+    spec = _cdc_face_spec()
+    g = gridmodel.grid_of(spec)
+    by = {b["id"]: b for b in spec["blocks"]}
+    cases = [
+        ("fabric wire", by["ic"], by["br"], {}, ("left", "left")),
+        ("peripheral wire", by["br"], by["per"], {}, ("right", "left")),
+        ("to_side hint", by["ic"], by["br"], {"to_side": "top"}, ("left", "top")),
+        ("cdc edge", by["ic"], by["br"], {"kind": "cdc"}, ("left", "right")),
+    ]
+    for what, a, b, extra, want in cases:
+        got = render.determine_sides(a, b, g, {"from": a["id"], "to": b["id"], **extra})
+        if got != want:
+            FAILURES.append(f"[cdc-face] {what}: sides {got}, expected {want}")
+    for route in ({"mode": "direct"}, {"points": [[900, 100], [900, 400]]}):
+        got = render.determine_sides(by["ic"], by["br"], g, {"route": route})
+        if got != ("left", "right"):
+            FAILURES.append(f"[cdc-face] a {route} wire keeps geometry, got {got}")
+    flipped = dict(by["br"], cdc_side="left")
+    got = render.determine_sides(by["ic"], flipped, g, {})
+    if got[1] != "right":
+        FAILURES.append(f"[cdc-face] cdc_side left puts axi on the right, got {got}")
+    twin = dict(by["br"], id="twin", col=3)
+    got = render.determine_sides(by["br"], twin, g, {})
+    if got != ("right", "left"):
+        FAILURES.append(f"[cdc-face] blocks sharing both clocks follow geometry, got {got}")
+    # An off-chip partner keeps its inward face, the crossing block its clock face.
+    ddr = {"id": "ddr", "domain": "apb", "external": True, "side": "right",
+           "row": 2, "col": 4}
+    got = render.determine_sides(by["br"], ddr, g, {})
+    if got != ("right", "left"):
+        FAILURES.append(f"[cdc-face] external partner: sides {got}")
+    down = dict(by["br"], cdc_side="bottom")
+    got = render.determine_sides(down, ddr, g, {})
+    if got != ("bottom", "left"):
+        FAILURES.append(f"[cdc-face] external partner of a bottom face: sides {got}")
+
+    # End to end: the drawn wire ends on the bridge's left edge.
+    with _tmpdir() as tmp:
+        svg, _proc = _render_spec(Path(tmp), "cdc_face", spec, "cdc-face-render")
+        if svg is None:
+            return
+        x, y, _w, h = gridmodel.block_rect(g, by["br"])
+        end = _edge_paths(svg).get("edge_ic_to_br", [(None, None)])[-1]
+        if end[0] is None or abs(end[0] - x) > 1 or not y <= end[1] <= y + h:
+            FAILURES.append(f"[cdc-face] fabric wire ends at {end}, not on the "
+                            f"bridge's left edge x={x}")
+
+        # A block abutting the b face walls it in: the router finds no path
+        # there, so the wire takes its geometric side instead of being drawn
+        # straight through the block, and says so. The a wire from "m" still
+        # lands on its own face (left), not on its geometric one (top).
+        walled = {
+            "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"},
+                        "c": {"color": "#3B82F6"}},
+            "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                        "row": 2, "col": 1, "w": 255},
+                       {"id": "blk", "label": "B", "domain": "c", "row": 2, "col": 1.75},
+                       {"id": "n", "label": "N", "domain": "b", "row": 0, "col": 1.75},
+                       {"id": "m", "label": "M", "domain": "a", "row": 0, "col": 0.5}],
+            "edges": [{"from": "x", "to": "n"}, {"from": "m", "to": "x"}],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_walled", walled, "cdc-walled-render")
+        if svg is None:
+            return
+        if "no path at all" in proc.stderr:
+            FAILURES.append(f"[cdc-face] walled clock face fell back to a straight "
+                            f"line: {proc.stderr.strip()}")
+        if "no path from the clock face for x -> n" not in proc.stderr:
+            FAILURES.append(f"[cdc-face] giving up the clock face should warn, "
+                            f"stderr: {proc.stderr.strip()!r}")
+        wg = gridmodel.grid_of(walled)
+        x, y, w, _h = gridmodel.block_rect(wg, walled["blocks"][0])
+        start = _edge_paths(svg).get("edge_x_to_n", [(None, None)])[0]
+        if start[0] is None or not x + 1 < start[0] < x + w - 1:
+            FAILURES.append(f"[cdc-face] walled wire should leave the top of x, "
+                            f"starts at {start}")
+        end = _edge_paths(svg).get("edge_m_to_x", [(None, None)])[-1]
+        if end[0] is None or abs(end[0] - x) > 1:
+            FAILURES.append(f"[cdc-face] the a wire from m should keep x's left "
+                            f"face, ends at {end}")
+
+        # Here the far end is walled too (n1 abuts n2's top): giving up the
+        # clock face finds no path either, so the first routing is kept and
+        # the wire keeps its clock face.
+        stuck = {
+            "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+            "grid": {"gutter_x": 20, "gutter_y": 60},
+            "blocks": [{"id": "n0", "label": "N0", "row": 1, "col": 1, "domain": "a",
+                        "domain_b": "b", "cdc_side": "left"},
+                       {"id": "n1", "label": "N1", "row": 2, "col": 0, "h": 150, "domain": "a"},
+                       {"id": "n2", "label": "N2", "row": 3, "col": 0, "domain": "b"},
+                       {"id": "n3", "label": "N3", "row": 2, "col": 1, "domain": "b"}],
+            "edges": [{"from": "n0", "to": "n2"}, {"from": "n0", "to": "n3"},
+                      {"from": "n3", "to": "n1"}, {"from": "n1", "to": "n3", "net": "nn1"},
+                      {"from": "n0", "to": "n2", "net": "nn0"}],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_stuck", stuck, "cdc-stuck-render")
+        sg = gridmodel.grid_of(stuck)
+        n0_left = gridmodel.block_rect(sg, stuck["blocks"][0])[0]
+        if svg is not None:
+            if "no path from the clock face" in proc.stderr:
+                FAILURES.append("[cdc-face] a second routing that is no better should "
+                                "be thrown away, but a wire gave up its clock face")
+            start = _edge_paths(svg).get("edge_n0_to_n2", [(None, None)])[0]
+            if start[0] is None or abs(start[0] - n0_left) > 1:
+                FAILURES.append(f"[cdc-face] the stuck wire should keep n0's left "
+                                f"face, starts at {start}")
+
+        # Both side by side: the walled x -> n gains a path off its face and
+        # keeps it, while the stuck n0 -> n2, no better off its face, takes
+        # its clock face back instead of being named in both warnings.
+        both = {
+            "domains": walled["domains"], "grid": stuck["grid"],
+            "blocks": stuck["blocks"] + [
+                dict(b, col=b["col"] + 2, w=240) if b["id"] == "x"
+                else dict(b, col=b["col"] + 2.25) if b["id"] in ("blk", "n")
+                else dict(b, col=b["col"] + 2) for b in walled["blocks"]],
+            "edges": stuck["edges"] + walled["edges"],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_both", both, "cdc-both-render")
+        if svg is not None:
+            gave = [ln for ln in proc.stderr.splitlines() if "no path from the clock face" in ln]
+            if len(gave) != 1 or "x -> n" not in gave[0] or "n0 -> n2" in gave[0]:
+                FAILURES.append(f"[cdc-face] only x -> n should give up its clock "
+                                f"face, stderr: {proc.stderr.strip()!r}")
+            start = _edge_paths(svg).get("edge_n0_to_n2", [(None, None)])[0]
+            if start[0] is None or abs(start[0] - n0_left) > 1:
+                FAILURES.append(f"[cdc-face] beside a re-routed wire, the stuck one "
+                                f"should keep n0's left face, starts at {start}")
+
+        # A walled net keeps its trunk: both members leave one face, from one
+        # port, with a junction dot where they part.
+        wnet = {
+            "domains": walled["domains"],
+            "blocks": walled["blocks"][:3] + [
+                {"id": "n2", "label": "N2", "domain": "b", "row": 0, "col": 0.25}],
+            "edges": [{"from": "x", "to": "n", "net": "nx", "width": 32},
+                      {"from": "x", "to": "n2", "net": "nx", "width": 16}],
+        }
+        svg, proc = _render_spec(Path(tmp), "cdc_wnet", wnet, "cdc-wnet-render")
+        if svg is not None:
+            nets = re.findall(r'data-net="([^"]*)"', svg)
+            dots = svg.count('data-role="junction"')
+            if nets != ["x/nx/top", "x/nx/top"] or dots != 1:
+                FAILURES.append(f"[cdc-face] a walled net should stay one tree on x's "
+                                f"top face, nets {nets}, {dots} junctions")
+
+        # Taking a face back can cost another wire its path. Then the wider
+        # re-route stands: in "p3" n2 -> n0 stays off its face without a
+        # path, but only it, where taking its face back strands n1 -> n0 too.
+        # In "p5" the narrower re-route would strand n3 -> n0 as well.
+        p3 = {
+            "domains": walled["domains"], "grid": {"gutter_x": 20, "gutter_y": 40},
+            "blocks": [{"id": "n0", "label": "N0", "row": 1, "col": 2, "h": 130, "w": 300,
+                        "domain": "a", "domain_b": "b", "cdc_side": "top"},
+                       {"id": "n1", "label": "N1", "row": 0, "col": 0.5, "domain": "a", "h": 70},
+                       {"id": "n2", "label": "N2", "row": 2, "col": 2.5, "domain": "b"}],
+            "edges": [{"from": "n2", "to": "n0"}, {"from": "n1", "to": "n0"},
+                      {"from": "n2", "to": "n1", "net": "nnn2"},
+                      {"from": "n1", "to": "n2", "net": "nnn1"}, {"from": "n1", "to": "n0"}],
+        }
+        p5 = {
+            "domains": walled["domains"], "grid": {"gutter_x": 30, "gutter_y": 40},
+            "blocks": [{"id": "n0", "label": "N0", "row": 0, "col": 0.25, "h": 130,
+                        "domain": "b", "domain_b": "a", "cdc_side": "bottom"},
+                       {"id": "n1", "label": "N1", "row": 1.25, "col": 3, "h": 100,
+                        "domain": "a", "domain_b": "b", "cdc_side": "right"},
+                       {"id": "n2", "label": "N2", "row": 2.25, "col": 1, "h": 130,
+                        "domain": "a", "external": True, "side": "left"},
+                       {"id": "n3", "label": "N3", "row": 0, "col": 2, "domain": "a"},
+                       {"id": "n4", "label": "N4", "row": 3, "col": 0, "domain": "a"},
+                       {"id": "n5", "label": "N5", "row": 1, "col": 0, "domain": "b"}],
+            "edges": [{"from": f, "to": t, **({"net": "nnn4"} if (f, t, i) == ("n4", "n3", 7) else {})}
+                      for i, (f, t) in enumerate((
+                          ("n3", "n0"), ("n4", "n0"), ("n5", "n0"), ("n4", "n1"), ("n1", "n3"),
+                          ("n5", "n1"), ("n5", "n4"), ("n4", "n3"), ("n3", "n5"), ("n4", "n3"),
+                          ("n4", "n5"), ("n0", "n2"), ("n0", "n3")))],
+        }
+        for name, spec_, want in (("p3", p3, "n2 -> n0"), ("p5", p5, "n4 -> n0, n5 -> n0")):
+            svg, proc = _render_spec(Path(tmp), f"cdc_{name}", spec_, f"cdc-{name}-render")
+            got = re.findall(r"no path at all for (.*?) - fell back", proc.stderr)
+            if svg is not None and got != [want]:
+                FAILURES.append(f"[cdc-face] {name}: wires without a path should be "
+                                f"[{want!r}], got {got}")
+
+
+def test_cdc_face_hints() -> None:
+    """validate_spec scores `cdc_side` by the wires that go around the block,
+    then by those that head straight at their neighbour: it names the side
+    that avoids a wrap (CDC_ORIENTATION), every side on a tie, the wire no
+    side can save (CDC_WRAP), and a hint onto the other clock's face
+    (CDC_PORT_SIDE). Hand-drawn and direct wires are not scored."""
+    validate_spec = _skill_module("validate_spec")
+
+    def hints(spec):
+        return [w for w in validate_spec.lint(spec) if w.startswith("CDC_")]
+
+    # Fabric above and to the right: an AXI bar on top takes it straight in.
+    spec = _cdc_face_spec()
+    got = hints(spec)
+    if len(got) != 1 or "Set 'cdc_side' to \"bottom\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] diagonal fabric should ask for bottom, got {got}")
+    spec["blocks"][1]["cdc_side"] = "bottom"
+    if hints(spec):
+        FAILURES.append(f"[cdc-hint] following the advice still warns: {hints(spec)}")
+
+    # Fabric straight above, peripherals to the right, APB bar on the left:
+    # the APB bar on the right or the AXI bar on top each serve one wire.
+    tie = _cdc_face_spec()
+    tie["blocks"][0].update(row=0, col=1)
+    tie["blocks"][1]["cdc_side"] = "left"
+    got = hints(tie)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\" or \"bottom\"" not in got[0]:
+        FAILURES.append(f"[cdc-hint] tie should name both sides, got {got}")
+
+    # Avoiding a wrap beats one more straight wire: with the a bar on the
+    # right, two wires go straight but "l1" goes around; on the bottom none
+    # goes around.
+    fewer = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1, "cdc_side": "left"}] + [
+            {"id": n, "label": n, "domain": "a", "row": r, "col": c}
+            for n, r, c in (("r1", 1, 2), ("r2", 2, 3), ("l1", 1, 0))],
+        "edges": [{"from": "x", "to": n} for n in ("r1", "r2", "l1")],
+    }
+    got = hints(fewer)
+    if len(got) != 1 or "Set 'cdc_side' to \"top\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] a side with no wrap should win, got {got}")
+
+    # One clock's neighbours on all four sides: every face sends one around.
+    ring = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1}] + [
+            {"id": n, "label": n, "domain": "a", "row": r, "col": c}
+            for n, r, c in (("l", 1, 0), ("r", 1, 2), ("t", 0, 1), ("b", 2, 1))],
+        "edges": [{"from": "x", "to": n} for n in ("l", "r", "t", "b")],
+    }
+    got = hints(ring)
+    if len(got) != 1 or not got[0].startswith('CDC_WRAP: the a wire to "r" lands on '
+                                              'the left face of "x"') \
+            or 'sits to the right' not in got[0]:
+        FAILURES.append(f"[cdc-hint] a ring of one clock should give one CDC_WRAP, got {got}")
+
+    # A hinted end is the author's call: not scored, and a hint across the
+    # face (not onto the other clock's face) draws no CDC_PORT_SIDE. Scored,
+    # the diagonal fabric would ask for "bottom".
+    across = _cdc_face_spec()
+    across["edges"][0]["to_side"] = "top"
+    if hints(across):
+        FAILURES.append(f"[cdc-hint] a wire with a side hint is not scored, got {hints(across)}")
+
+    hinted = _cdc_face_spec()
+    hinted["blocks"][0].update(row=2, col=0)
+    hinted["edges"][0]["to_side"] = "right"
+    got = hints(hinted)
+    if len(got) != 1 or not got[0].startswith('CDC_PORT_SIDE: to_side "right"'):
+        FAILURES.append(f"[cdc-hint] hint onto the apb face should warn, got {got}")
+
+    good = _cdc_face_spec()
+    good["blocks"][0].update(row=2, col=0)
+    if hints(good):
+        FAILURES.append(f"[cdc-hint] fabric on the axi side should not warn, got {hints(good)}")
+
+    for route in ({"mode": "direct"}, {"points": [[1000, 100], [1000, 500]]}):
+        drawn = _cdc_face_spec()
+        drawn["edges"][0]["route"] = route
+        if hints(drawn):
+            FAILURES.append(f"[cdc-hint] a {route} wire is not pinned, got {hints(drawn)}")
+
+    # Off-chip partner on the right canvas edge, sitting straight above: its
+    # port faces left, so the wire arrives from the left, not the right.
+    ext = {
+        "domains": {"axi": {"color": "#22C55E"}, "ddr": {"color": "#8B5CF6"}},
+        "blocks": [{"id": "c", "label": "Ctrl", "domain": "axi", "domain_b": "ddr",
+                    "row": 1, "col": 1},
+                   {"id": "pins", "label": "DDR4", "domain": "ddr", "external": True,
+                    "side": "right", "row": 0, "col": 1}],
+        "edges": [{"from": "c", "to": "pins"}],
+    }
+    got = hints(ext)
+    if len(got) != 1 or "Set 'cdc_side' to \"left\" or \"top\"" not in got[0]:
+        FAILURES.append(f"[cdc-hint] external partner above: expected left or top, got {got}")
+
+    # The off-chip port, not the card, is where the wire arrives: the card
+    # sits straight above, its left-facing port above and to the left.
+    gridmodel = _skill_module("gridmodel")
+    eg = gridmodel.grid_of(ext)
+    where = gridmodel.where_from(eg, ext["blocks"][0], ext["blocks"][1])
+    if where != "above and to the left":
+        FAILURES.append(f"[cdc-hint] external port should sit above and to the left, got {where!r}")
+
+    # Partners above, each over one half of the bridge: a face counts the
+    # half its partner is over, so only "right" brings both wires in on
+    # their own side ("left" sends both back across the block).
+    halves = {
+        "domains": {"axi": {"color": "#22C55E"}, "apb": {"color": "#F59E0B"}},
+        "blocks": [{"id": "br", "label": "Bridge", "domain": "axi", "domain_b": "apb",
+                    "row": 2, "col": 0.5, "cdc_side": "top"},
+                   {"id": "fab", "label": "Fabric", "domain": "axi", "row": 0, "col": 0},
+                   {"id": "per", "label": "Periph", "domain": "apb", "row": 0, "col": 1}],
+        "edges": [{"from": "fab", "to": "br"}, {"from": "br", "to": "per"}],
+    }
+    got = hints(halves)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] partners over each half should ask for right, got {got}")
+    hg = gridmodel.grid_of(halves)
+    br, fab, per = halves["blocks"]
+    reach = {(o["id"], f): gridmodel.face_reach(hg, br, o, f)
+             for o in (fab, per) for f in ("left", "right", "top", "bottom")}
+    want = {("fab", "left"): 0.5, ("fab", "right"): -1, ("fab", "top"): 1,
+            ("fab", "bottom"): -1, ("per", "left"): -1, ("per", "right"): 0.5}
+    for key, value in want.items():
+        if reach[key] != value:
+            FAILURES.append(f"[cdc-hint] face_reach{key} = {reach[key]}, want {value}")
+    # Doubling back around a corner counts against a side: on "top" the b
+    # wire goes straight up but the a wire leaves the bottom face and comes
+    # back up to "u"; on "right" neither wire doubles back.
+    corner = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1, "cdc_side": "left"},
+                   {"id": "t", "label": "T", "domain": "b", "row": 0, "col": 1},
+                   {"id": "u", "label": "U", "domain": "a", "row": 0.75, "col": 0.25}],
+        "edges": [{"from": "x", "to": "t"}, {"from": "u", "to": "x"}],
+    }
+    got = hints(corner)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] a wire doubling back should rule out top, got {got}")
+    # Fewer doubling back outranks more straight in: "top" sends two wires
+    # straight in but doubles one back; "right" bends all three toward
+    # their partners.
+    order = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1, "cdc_side": "left"}] + [
+            {"id": n, "label": n, "domain": d, "row": r, "col": c}
+            for n, d, r, c in (("p", "a", 3, 0.5), ("q", "b", 0, 1.25),
+                               ("u", "a", 0.75, 0.25))],
+        "edges": [{"from": "x", "to": n} for n in ("p", "q", "u")],
+    }
+    got = hints(order)
+    if len(got) != 1 or "Set 'cdc_side' to \"right\"." not in got[0]:
+        FAILURES.append(f"[cdc-hint] fewer doubling back should beat more straight, got {got}")
+    # A wire that only doubles back around a corner is no CDC_WRAP.
+    half = {
+        "domains": {"a": {"color": "#22C55E"}, "b": {"color": "#F59E0B"}},
+        "blocks": [{"id": "x", "label": "X", "domain": "a", "domain_b": "b",
+                    "row": 1, "col": 1},
+                   {"id": "p", "label": "P", "domain": "b", "row": 3, "col": 0.75},
+                   {"id": "u", "label": "U", "domain": "a", "row": 2.5, "col": 0}],
+        "edges": [{"from": "x", "to": "p"}, {"from": "u", "to": "x"}],
+    }
+    if hints(half):
+        FAILURES.append(f"[cdc-hint] doubling back is not going around, got {hints(half)}")
+    # One CDC_WRAP per neighbour and face, however many wires join them.
+    twice = json.loads(json.dumps(ring))
+    twice["edges"] += [{"from": n, "to": "x"} for n in ("l", "r", "t", "b")]
+    if len(hints(twice)) != 1 or not hints(twice)[0].startswith("CDC_WRAP"):
+        FAILURES.append(f"[cdc-hint] two wires to one neighbour should warn once, got {hints(twice)}")
+    # A partner centred above is level with both side faces.
+    level = dict(fab, col=0.5)
+    if gridmodel.face_reach(hg, br, level, "left") != 0:
+        FAILURES.append("[cdc-hint] a centred partner should score 0 on a side face")
+    # Over the far half but with its middle still on the block: doubles back.
+    near = dict(fab, col=0.25)
+    if gridmodel.face_reach(hg, br, near, "right") != -0.5:
+        FAILURES.append("[cdc-hint] a partner over the far half should score -0.5")
+    # Beside the bridge and riding high: toward the top face, away from the bottom.
+    high = dict(fab, row=1.75, col=2)
+    got = (gridmodel.face_reach(hg, br, high, "top"), gridmodel.face_reach(hg, br, high, "bottom"))
+    if got != (0.5, -0.5):
+        FAILURES.append(f"[cdc-hint] a partner level and high should score (0.5, -0.5), got {got}")
+    # Touching counts as beyond: a block whose right edge is the next
+    # column's left edge sends a wire straight into that column.
+    wide = dict(br, col=0, row=0, w=hg["cell_w"] + hg["gutter_x"])
+    beside = dict(fab, col=1, row=0)
+    if gridmodel.face_reach(hg, wide, beside, "right") != 1:
+        FAILURES.append("[cdc-hint] an abutting neighbour should lie beyond the face")
+
+    # lint() never raises, even on a spec validate() would reject.
+    for broken in ({"grid": "x"}, {"blocks": [{"w": "big"}]},
+                   {"blocks": [{}, {"domain": ["axi"]}]},
+                   {"blocks": [{}, {"cdc_side": ["left"]}]},
+                   {"blocks": [{"external": True, "side": ["top"]}]},
+                   {"edges": [{"from": ["ic"]}]}, {"edges": [{"to": ["br"]}]}):
+        bad = _cdc_face_spec()
+        if "grid" in broken:
+            bad["grid"] = broken["grid"]
+        for key in ("blocks", "edges"):
+            for item, extra in zip(bad[key], broken.get(key, []), strict=False):
+                item.update(extra)
+        try:
+            validate_spec.lint(bad)
+        except Exception as exc:  # noqa: BLE001
+            FAILURES.append(f"[cdc-hint] lint raised {exc!r} on {broken}")
+
+
 def _hue_sat(color: str) -> tuple:
     h = color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
@@ -4900,6 +5322,8 @@ def main() -> int:
     test_legend_clears_region_text()
     test_region_past_blocks_fits()
     test_validator_counts_letter_spacing()
+    test_cdc_wire_lands_on_its_clock_face()
+    test_cdc_face_hints()
     test_multiline_block_labels_render()
     test_renderer_lanes_sample()
     test_renderer_soc_sample()

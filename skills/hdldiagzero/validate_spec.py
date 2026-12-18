@@ -24,14 +24,19 @@ from geometry import rects_overlap, text_box_width, text_rect_from_baseline
 from gridmodel import (
     ACCENT_LABEL_GAP,
     MAX_REGION_DEPTH,
+    OPPOSITE_SIDE,
     accent_bar_rect,
     accent_sides,
     block_label_layout,
     block_label_rows,
     block_rect,
+    cdc_face,
+    cdc_side_of,
+    face_reach,
     grid_of,
     rect_gap,
     region_depth,
+    where_from,
 )
 
 VALID_KINDS = {
@@ -874,9 +879,6 @@ def lint(spec):
 
     warnings += _lint_single_domain(spec, domains, blocks)
 
-    # `cdc_side` names the side occupied by domain_b; domain occupies the
-    # opposite side. Score all four possible orientations from connected
-    # neighbors, and warn only when one direction is the unique best fit.
     if not isinstance(edges, list):
         return warnings
     blocks_by_id = {
@@ -884,77 +886,113 @@ def lint(spec):
         for block in blocks
         if isinstance(block, dict) and isinstance(block.get("id"), str)
     }
-    neighbors = {bid: [] for bid in blocks_by_id}
-    for edge in edges:
-        if not isinstance(edge, dict):
-            continue
-        src = edge.get("from")
-        dst = edge.get("to")
-        if src in neighbors and dst in blocks_by_id:
-            neighbors[src].append(blocks_by_id[dst])
-        if dst in neighbors and src in blocks_by_id:
-            neighbors[dst].append(blocks_by_id[src])
+    warnings += _lint_cdc_faces(spec, blocks, blocks_by_id, edges)
+    warnings += _lint_chain_wrap(blocks_by_id, edges)
+    return warnings
 
+
+def _placed(block, g):
+    """True when `block` has the numbers block_rect needs."""
+    return (all(_is_number(block.get(k)) for k in ("row", "col"))
+            and all(_is_number(block[k]) for k in ("w", "h") if k in block)
+            and all(_is_number(g.get(k)) for k in ("margin", "cell_w", "cell_h",
+                                                    "gutter_x", "gutter_y")))
+
+
+def _lint_cdc_faces(spec, blocks, blocks_by_id, edges):
+    """Hints for wires on a crossing block's clock faces.
+
+    The renderer lands each wire of a crossing block on the face of the clock
+    it carries (`cdc_face`), and `cdc_side` decides which face that is. For
+    each `cdc_side`, `face_reach` grades every wire: 1 when its neighbour
+    lies wholly beyond its face, -1 when the neighbour's middle lies past the
+    opposite face, so the wire goes around the block, and 0.5 / -0.5 when
+    the neighbour sits partly level with the block, on the face's half or
+    the far half. The best `cdc_side` sends the fewest wires around, then
+    doubles back the fewest, then sends the most straight at their
+    neighbour. That is a geometric estimate: the router can still bend a
+    wire further in a crowded gap.
+
+    CDC_ORIENTATION names a better `cdc_side` than the one set; when none is
+    better, CDC_WRAP names each wire that still goes around, so a block has
+    to move. CDC_PORT_SIDE flags a `from_side` / `to_side` hint that puts a
+    wire on the other clock's face. Hand-drawn and `direct` wires are not
+    pinned and not scored, and neither is an end with a side hint."""
+    warnings = []
+    if not isinstance(spec.get("grid", {}), dict):
+        return warnings
+    g = grid_of(spec)
     for block in blocks:
         if not isinstance(block, dict):
             continue
-        domain = block.get("domain")
-        domain_b = block.get("domain_b")
-        bid = block.get("id")
-        row = block.get("row")
-        col = block.get("col")
-        if not all(isinstance(value, str) for value in (bid, domain, domain_b)):
+        bid, domain, domain_b = block.get("id"), block.get("domain"), block.get("domain_b")
+        if not all(isinstance(v, str) for v in (bid, domain, domain_b)) or not _placed(block, g):
             continue
-        if not _is_number(row) or not _is_number(col):
+        actual = cdc_side_of(block)
+        wires = []   # (other block, clock)
+        for edge in edges:
+            if not isinstance(edge, dict):
+                continue
+            for end, far, hint_key in (("from", "to", "from_side"), ("to", "from", "to_side")):
+                far_id = edge.get(far)
+                other = blocks_by_id.get(far_id) if isinstance(far_id, str) else None
+                if edge.get(end) != bid or not isinstance(other, dict) or other is block:
+                    continue
+                face = cdc_face(block, other, edge)
+                if face is None:
+                    continue
+                clock = domain_b if face == actual else domain
+                hint = edge.get(hint_key)
+                if hint is not None:
+                    if hint == OPPOSITE_SIDE[face]:
+                        warnings.append(
+                            f'CDC_PORT_SIDE: {hint_key} "{hint}" puts the {clock} wire '
+                            f'between "{edge.get("from")}" and "{edge.get("to")}" on the '
+                            f'other clock\'s face of "{bid}". Drop the hint so the wire '
+                            f'lands on the {face} face, the {clock} side.'
+                        )
+                    continue
+                if _placed(other, g):
+                    wires.append((other, clock))
+        if not wires:
             continue
-        opposite = {
-            "left": "right", "right": "left", "top": "bottom", "bottom": "top"
-        }
-        scores = {side: 0 for side in ("left", "right", "top", "bottom")}
-        for neighbor in neighbors.get(bid, []):
-            neighbor_row = neighbor.get("row")
-            neighbor_col = neighbor.get("col")
-            if not _is_number(neighbor_row) or not _is_number(neighbor_col):
-                continue
-            dx = float(neighbor_col) - float(col)
-            dy = float(neighbor_row) - float(row)
-            if abs(dx) > abs(dy):
-                neighbor_side = "right" if dx > 0 else "left"
-            elif abs(dy) > abs(dx):
-                neighbor_side = "bottom" if dy > 0 else "top"
-            else:
-                # Co-located and exactly diagonal neighbors do not identify a
-                # unique face of the CDC block.
-                continue
-            neighbor_domain = neighbor.get("domain")
-            neighbor_domain_b = neighbor.get("domain_b")
-            if isinstance(neighbor_domain_b, str):
-                # Compare with the clock bar actually drawn on the
-                # neighbor's face toward this block. Orthogonal bars sit on
-                # the two other faces, so that face supplies no clear vote.
-                facing_side = opposite[neighbor_side]
-                neighbor_b_side = neighbor.get("cdc_side", "right")
-                if facing_side == neighbor_b_side:
-                    neighbor_domain = neighbor_domain_b
-                elif facing_side != opposite.get(neighbor_b_side):
-                    neighbor_domain = None
-            if neighbor_domain == domain_b:
-                scores[neighbor_side] += 1
-            elif neighbor_domain == domain:
-                scores[opposite[neighbor_side]] += 1
 
-        best_score = max(scores.values())
-        best_sides = [side for side, score in scores.items() if score == best_score]
-        actual_side = block.get("cdc_side", "right")
-        if best_score and len(best_sides) == 1 and scores.get(actual_side, 0) < best_score:
-            recommended = best_sides[0]
+        def face_of(clock, side_b, domain_b=domain_b):
+            return side_b if clock == domain_b else OPPOSITE_SIDE[side_b]
+
+        # Fewest wires around the block first, then fewest doubling back
+        # around a corner, then most straight at their neighbour, then most
+        # bending toward it.
+        scores = {}
+        for side_b in ("right", "left", "bottom", "top"):
+            reach = [face_reach(g, block, other, face_of(clock, side_b)) for other, clock in wires]
+            scores[side_b] = (-reach.count(-1), -reach.count(-0.5),
+                              reach.count(1), reach.count(0.5))
+        best = max(scores.values())
+        if scores[actual] < best:
+            sides = [side for side, score in scores.items() if score == best]
+            choice = " or ".join(f'"{side}"' for side in sides)
             warnings.append(
                 f'CDC_ORIENTATION: block "{bid}" crosses {domain} -> {domain_b} with '
-                f'the domain_b bar on the {actual_side}, but connected neighbors fit the '
-                f'{recommended} side better. Set \'cdc_side\' to "{recommended}".'
+                f'the domain_b bar on the {actual}, but its wires reach their neighbors '
+                f'more directly with it on the {" or ".join(sides)} side. Each wire lands on the '
+                f'face of its own clock. Set \'cdc_side\' to {choice}.'
             )
-
-    warnings += _lint_chain_wrap(blocks_by_id, edges)
+            continue
+        warned = set()
+        for other, clock in wires:
+            face = face_of(clock, actual)
+            if (other["id"], face) in warned:
+                continue
+            warned.add((other["id"], face))
+            if face_reach(g, block, other, face) == -1:
+                warnings.append(
+                    f'CDC_WRAP: the {clock} wire to "{other["id"]}" lands on the {face} '
+                    f'face of "{bid}", where its {clock} bar is, but "{other["id"]}" sits '
+                    f'{where_from(g, block, other)}, so the wire goes around the block, '
+                    f'and no cdc_side does better. Move "{other["id"]}" toward the '
+                    f'{face} side of "{bid}", or move "{bid}".'
+                )
     return warnings
 
 
@@ -997,7 +1035,7 @@ def _lint_chain_wrap(blocks_by_id, edges):
     data_edges = [
         e for e in edges
         if isinstance(e, dict) and e.get("kind", "generic") != "control"
-        and e.get("from") in blocks_by_id and e.get("to") in blocks_by_id
+        and all(isinstance(e.get(k), str) and e[k] in blocks_by_id for k in ("from", "to"))
     ]
     out_deg, in_deg = {}, {}
     for e in data_edges:
